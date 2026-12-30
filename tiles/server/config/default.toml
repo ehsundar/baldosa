@@ -208,6 +208,8 @@ internal_url      = "http://127.0.0.1:8087"
 # Links in messages point at the public site (messaging accepts https links on its own origin only),
 # whatever web_base_url is: /@x,y is appended.
 links_base_url = "https://baldosa.app/tiles"
+# Everyone with this role hears that somebody reported a picture (ADR-0068).
+alert_role = "admin"
 
 # ---------------------------------------------------------------------------------------------------
 # Limits (tiles/docs/limits.md). Generous defaults; raise freely.
@@ -236,8 +238,12 @@ title_max          = 80
 description_max    = 2_000
 link_url_max       = 500
 contact_max        = 200
+# A person's name; identity's limits.name_max holds as well.
+name_max           = 60
 listings_per_user  = 100
 report_reason_max  = 1_000
+# What the owner of a picture reads about why it was taken off the wall.
+hidden_reason_max  = 300
 
 [limits.rentals]
 active_per_user     = 50
@@ -249,6 +255,8 @@ max_paid_ahead_days = 60
 expiry_reminder_secs = 86_400
 # Rentals reminded per pass of the schedule (the next pass takes the rest).
 reminders_per_pass   = 200
+# While a picture is off the wall because we took it down, its tile's days wait: this long at most.
+pause_max_days = 60
 # The app warns the owner from this many days before a tile comes down.
 warn_days = 3
 # Somebody was faster: the nearest free tile this many steps away at most is offered instead.
@@ -330,4 +338,6 @@ reconcile_secs           = 60
 [limits.rate]
 upload_slots_per_user = { requests = 60,  per_secs = 3_600 }
 ui_actions_per_user   = { requests = 300, per_secs = 60 }
+# Reports from one address, signed in or not.
+reports_per_address   = { requests = 5,   per_secs = 86_400 }
 screens_per_user      = { requests = 600, per_secs = 60 }

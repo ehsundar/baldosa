@@ -54,13 +54,13 @@ platform run tiles admin samples put     # sample tiles on a new wall (samples.m
 Each edge grows by at most `limits.world.grow_per_edge_max` tiles, up to `limits.world.max_width/height`.
 The change is recorded in `world_changes` and the running publisher republishes `world.json`.
 
-## Hide a listing (moderation)
+## Take a picture off the wall (moderation)
 
-1. Open the tile → **Admin: hide**, or Admin → Reports → open report → **Hide listing**.
-2. The listing's bucket objects are deleted and purged from Cloudflare's cache, and the chunk is republished. The tile shows as a plain taken square to everyone except the owner, who sees "Hidden by moderator".
-3. Hiding resolves the listing's open reports; **Unhide listing** on the report (or
-   `baldosa tiles admin listing unhide <id>`) brings it back under a new revision. Reports that need no action:
-   **Resolve without action**.
+1. Open the tile → **Take it off the wall**, or Admin → Reports → the report → **Take it off the wall**. Say why: the owner reads it, by email too.
+2. The listing's bucket objects are deleted and purged from Cloudflare's cache, and the chunk is republished. The tile shows as a plain taken square; its owner sees why and what they can do. Its days wait, for at most 60 days.
+3. This resolves the listing's open reports. **Put it back on the wall**, on the tile itself (or `baldosa tiles admin listing unhide <id>`), brings
+   it back under a new revision, with the days it had. "Look again" arrives in Admin → Messaging → **Write to us**, with the tile named. A report that
+   needs nothing: **It's fine, leave it up**.
 4. Cancelling a rental with refund is not built yet.
 
 From the CLI:

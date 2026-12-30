@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE messages SET address = NULL, params = '{}'\n          WHERE address IS NOT NULL AND id = (SELECT message_id FROM dispatches WHERE id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "43e59820c6fee02e117987d65440b445426e9ffbf4472a2786893a91b63d8c9f"
+}

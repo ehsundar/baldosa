@@ -1,9 +1,9 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(tile::actions_screen(3, -4, occupant(id(2)), Some(&u), None, None))"
+expression: "checked(tile::actions_screen(3, -4, occupant(id(2)), Some(&u), None, None,\nNone))"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "tile_actions",
   "route": "/tile/3/-4/actions",
   "presentation": "sheet",

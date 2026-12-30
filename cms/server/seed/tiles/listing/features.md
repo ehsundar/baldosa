@@ -5,7 +5,7 @@ summary = "Everything a tile on the wall carries, and how to make it count."
 +++
 # A square of your own
 
-Baldosa is one wall of square tiles that everyone shares. Buy a tile with coins and it is yours until it resets: put your picture on it, say what it is, and link to wherever people should go next.
+Baldosa is one wall of square tiles that everyone shares. Light a tile with coins and it is yours until it comes down: put your picture on it, say what it is, and link to wherever people should go next.
 
 ```bui
 {
@@ -24,7 +24,7 @@ Baldosa is one wall of square tiles that everyone shares. Buy a tile with coins 
 
 ## How long it lasts
 
-You pick how many days to buy, at one coin a day. When the period ends the tile **resets**; you then have a few days of grace to extend it before anyone else can buy it.
+You pick how many days, at one coin a day. When they end, the tile comes down. It is held for you for three more days, then anyone can light it.
 
 ## Make it count
 

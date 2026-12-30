@@ -72,8 +72,29 @@ struct PersonCreated {
     signed_in: bool,
 }
 
+#[derive(Deserialize)]
+struct PersonErased {
+    user_id: Uuid,
+}
+
+/// Their tiles still count, as one person's, but nobody can say whose they were (ADR-0070).
+async fn forget(ctx: &mut Ctx, person: Uuid) -> HandlerResult {
+    let n = sqlx::query!(
+        "UPDATE rentals SET renter_id = $2 WHERE renter_id = $1",
+        person,
+        Uuid::now_v7()
+    )
+    .execute(ctx.tx())
+    .await?
+    .rows_affected();
+    Ok(Outcome::done_with(json!({ "tiles": n })))
+}
+
 /// Somebody signs in for the first time. People who were only invited or imported have not come yet.
 pub async fn count_person(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+    if msg.topic == "identity.user.erased" {
+        return forget(ctx, msg.payload_as::<PersonErased>()?.user_id).await;
+    }
     let came = match msg.topic.as_str() {
         "identity.user.created" => msg.payload_as::<PersonCreated>()?.signed_in,
         "identity.user.first_sign_in" => true,

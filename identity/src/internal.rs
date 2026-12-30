@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `GET /internal/users/{id}` | any app with a secret | A person's profile, including `origin` and `first_sign_in_at` |
 //! | `POST /internal/users/{id}/sign-out` | any app with a secret | Ends every session |
+//! | `PATCH /internal/users/{id}` `{name}`, `DELETE /internal/users/{id}` | apps with `manage_people` | The name a person chose; their account, deleted at their wish (ADR-0070) |
 //! | `POST /internal/users` | apps with `create_people` | Find or create a person by email before they sign in (ADR-0031) |
 //! | `POST /internal/sessions`, `POST /internal/sessions/{id}/token`, `DELETE /internal/sessions/{id}` | apps with `device_sessions` | Sessions on the app's own devices (ADR-0049) |
 //! | `GET /internal/users?role=&signed_in=&origin=&after=&limit=` | apps with `list_people` | A page of active people's ids |
@@ -145,6 +146,79 @@ pub async fn sign_out_everywhere(
                 "Try again shortly.",
             )
         }
+    }
+}
+
+/// The calling app if it may change people, or the answer that refuses it.
+fn managing_app<'a>(state: &'a AppState, headers: &HeaderMap) -> Result<&'a str, Response> {
+    let (app, cfg) = caller_app(state, headers)?;
+    if cfg.manage_people {
+        return Ok(app);
+    }
+    Err(json_error(
+        StatusCode::FORBIDDEN,
+        "forbidden",
+        "This app may not change people.",
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rename {
+    name: String,
+}
+
+/// `PATCH /internal/users/{id}`: the name a person chose, `204`.
+pub async fn rename(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(req): Json<Rename>,
+) -> Response {
+    let app = match managing_app(&state, &headers) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    let max = state.config.limits.name_max;
+    match people::rename(&state.db, &state.publisher, max, id, &req.name).await {
+        Ok(true) => {
+            state.cache.evict_user(id);
+            tracing::info!(%app, user = %id, "name changed");
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(false) => json_error(StatusCode::NOT_FOUND, "not_found", "No such user."),
+        Err(e @ PeopleError::InvalidName) => json_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_name",
+            &e.to_string(),
+        ),
+        Err(e) => unavailable(&e, "changing a name"),
+    }
+}
+
+/// `DELETE /internal/users/{id}`: the person's account and everything of theirs in every app, `204`; `409`
+/// while they have a role that not everybody has.
+pub async fn delete_account(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    if let Err(r) = managing_app(&state, &headers) {
+        return r;
+    }
+    let config = &state.config;
+    match people::delete_account(&state.db, &state.publisher, &config.default_roles, id).await {
+        // Gone already is as good.
+        Ok(people::Deleted::Done | people::Deleted::NoSuchPerson) => {
+            state.cache.evict_user(id);
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(people::Deleted::HasRoles) => json_error(
+            StatusCode::CONFLICT,
+            "has_roles",
+            "This person looks after something: take their roles back first.",
+        ),
+        Err(e) => unavailable(&e, "deleting an account"),
     }
 }
 
@@ -355,6 +429,7 @@ pub async fn create_session(
                 user_agent: Some(&label),
                 ip: None,
                 expires_at: device_session_expiry(&state),
+                everyday: true,
             },
             limits.sessions_per_user,
         )
@@ -393,7 +468,7 @@ pub async fn session_token(
         if !repo::extend_native_session(&state.db, id, app, device_session_expiry(&state)).await? {
             return anyhow::Ok(None);
         }
-        repo::live_session_by_id(&state.db, id)
+        repo::live_session_by_id(&state.db, id, &state.config.default_roles)
             .await?
             .map(|s| crate::oauth::sign_access(&state, &s))
             .transpose()

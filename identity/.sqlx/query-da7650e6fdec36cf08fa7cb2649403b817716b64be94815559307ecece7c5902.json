@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE login_flows SET email_tries = email_tries + 1\n            WHERE flow_hash = $1 AND expires_at > now() AND email IS NOT NULL AND email_tries < $3\n        RETURNING email AS \"email!\", email_code_hash = $2 AS \"right!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "login_flows",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "right!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "da7650e6fdec36cf08fa7cb2649403b817716b64be94815559307ecece7c5902"
+}

@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(reports::detail_screen(&report_row(\"open\", \"visible\")))"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "admin_report",
   "route": "/admin/reports/01930000-0000-7000-8000-000000000258",
   "title": "Report",
@@ -66,7 +66,7 @@ expression: "checked(reports::detail_screen(&report_row(\"open\", \"visible\")))
     },
     {
       "type": "section",
-      "title": "Reason",
+      "title": "A scam or spam",
       "children": [
         {
           "type": "text",
@@ -111,27 +111,16 @@ expression: "checked(reports::detail_screen(&report_row(\"open\", \"visible\")))
   "footer": [
     {
       "type": "button",
-      "label": "Hide listing",
+      "label": "Take it off the wall",
       "style": "destructive",
       "action": {
-        "type": "call",
-        "action_id": "admin.listing.hide",
-        "params": {
-          "listing_id": "01930000-0000-7000-8000-0000000001f4"
-        }
-      },
-      "confirm": {
-        "title": "Hide this listing?",
-        "message": "It leaves the wall at once and its open reports are resolved. You can unhide it later.",
-        "confirm_label": "Hide",
-        "cancel_label": "Cancel",
-        "destructive": true
-      },
-      "icon": "hide"
+        "type": "navigate",
+        "route": "/admin/listings/01930000-0000-7000-8000-0000000001f4/hide"
+      }
     },
     {
       "type": "button",
-      "label": "Resolve without action",
+      "label": "It’s fine, leave it up",
       "style": "secondary",
       "action": {
         "type": "call",

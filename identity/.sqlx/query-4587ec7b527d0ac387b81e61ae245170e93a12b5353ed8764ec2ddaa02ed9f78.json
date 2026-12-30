@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users u SET name = $2, name_chosen = true, updated_at = now()\n             FROM (SELECT id, name FROM users WHERE id = $1 FOR UPDATE) old\n            WHERE u.id = old.id RETURNING old.name IS DISTINCT FROM u.name AS \"changed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "changed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4587ec7b527d0ac387b81e61ae245170e93a12b5353ed8764ec2ddaa02ed9f78"
+}

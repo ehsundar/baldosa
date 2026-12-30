@@ -306,6 +306,16 @@ async fn knows_who_stayed_after_the_first_month(db: PgPool) {
         numbers::came_down(&s.db).await.unwrap(),
         Week { now: 1, before: 0 }
     );
+    // Who deletes their account still counts, but no row says who it was.
+    s.said("identity.user.erased", again, json!({ "user_id": again }))
+        .await;
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM rentals WHERE renter_id = $1")
+        .bind(again)
+        .fetch_one(&s.db)
+        .await
+        .unwrap();
+    assert_eq!(kept, 0);
+    assert_eq!(numbers::stayed(&s.db, 30).await.unwrap().stayed, 2);
     let days = numbers::going_up(&s.db, 14).await.unwrap();
     assert_eq!(days.len(), 14);
     assert_eq!(days[11].tiles, 1);

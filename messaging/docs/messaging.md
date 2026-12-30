@@ -153,7 +153,8 @@ for it (`[apps.messaging] templates = ["messaging.copy"]` only says who owns the
    replaces the last valid one; the admin's Templates screen shows it in red with the problem.
 
 A message uses the newest valid revision at plan time and records `copy_rev`, so the admin can always show
-exactly what someone received. A template with no valid copy yet makes `message-plan` retry, and
+exactly what someone received. A template the CMS has never sent copy for goes out with the seed compiled into messaging
+(a release just before `cms seed`). One whose copy is refused or withdrawn makes `message-plan` retry, and
 dead-letter after its attempts (visible, replayable once the copy is published). A revision delivered
 again is checked again (a deploy may have changed the template). A hidden document's revisions are
 withdrawn until it is shown again; a deleted one's for good. For a fresh database or a missed event,
@@ -164,8 +165,8 @@ withdrawn until it is shown again; a deleted one's for good. For a fresh databas
 - Placeholders are `{{name}}`, nothing else: no conditions, loops, filters or includes. An optional
   parameter that is absent renders as nothing.
 - Markdown with the CMS's rules (no raw HTML, links `https` only), then:
-  - **email**: one HTML layout in code (`messaging/server/src/render/email.html`, the platform's brand,
-    light and dark), inline CSS, the body, the button, a footer with why the person gets it (the category's
+  - **email**: one HTML layout in code (`messaging/server/src/render/email.html`: the mark, a serif headline, always warm paper,
+    `light only`), inline CSS, the body, the button, a footer with why the person gets it (the category's
     sentence, from a CMS fragment) and, unless transactional, the unsubscribe link; plus a plain-text part;
   - **device**: the title and text as plain text, cut with `…` to `[limits.messaging.device]`;
   - **inbox**: BUI components, by the Markdown-to-BUI code that moves from the CMS to `bui-server`.
@@ -175,8 +176,10 @@ withdrawn until it is shown again; a deleted one's for good. For a fresh databas
 ## 4. People and addresses
 
 - **Recipients are user ids** ([ADR-0031](../../docs/adr/0031-people-before-sign-in.md) for people who have not
-  signed in). Nothing in messaging accepts an email or a phone number, and nothing stores one in clear
-  except the provider events it receives.
+  signed in), with one exception ([ADR-0067](../../docs/adr/0067-write-to-us-and-messages-to-an-address.md)): a template with `to_address = true` may go to one
+  email address (`MessageRequest::to_address`), for a visitor's answer or a sign-in link. Only transactional email, no inbox item; the address is in
+  `messages.address` until the message is sent, skipped or has failed, and is then deleted with the parameters, which the admin never shows (a
+  sign-in code is among them). The message itself goes after `limits.messaging.address_messages_days` (30). Provider events may hold addresses too.
 - **Facts about the person** come from identity when the message is planned, `GET /internal/users/{id}`:
   status, email, `email_verified`, name, `first_sign_in_at`, time zone (later). A suspended or unknown
   person: the message is `skipped` with the reason (an unknown id is a `Fatal`, so it shows as dead).
@@ -333,7 +336,8 @@ topic   tiles.messaging.request          (the prefix is the asking app)
 key     tiles:0193…                      (the app and the first recipient)
 payload { "template": "tiles.rental-expiring",
           "to": ["0193…"],               // 1 … limits.messaging.recipients_per_request user ids
-                                         // or "to_role": "admin": whoever has the role (ADR-0066)
+                                         // or "to_role": "admin": whoever has the role (ADR-0066),
+                                         // or "to_address": "a@b.c": templates that allow it (ADR-0067)
           "params": { "x": 12, "y": 40, "ends_at": "…", "tile_url": "…" },
           "correlation_id": "0193…",     // optional: the app's story (the rental)
           "send_at": null }              // optional: a time, at most limits.messaging.max_delay_days ahead
@@ -378,7 +382,7 @@ As built (step 2):
 - The send topic is per channel, `messaging.dispatch.send.<channel>` (`.email`), so each
   `dispatch-send.<channel>` subscription sees only its own; key `user:channel`, dedup `send:<dispatch id>`.
 - An unknown person is `skipped` ("identity does not know this person"), like a suspended one, rather than a
-  dead delivery: the Messages screen shows it. Identity being away, or no valid copy yet, is retried.
+  dead delivery: the Messages screen shows it. Identity being away, or copy that is not valid, is retried.
 - The rendered content is kept on the dispatch (`dispatches.content`, migration 0002) from plan to send,
   so sending never renders again, and cleared once the dispatch is final. The address is read from
   identity again at send time (masked and hashed on the dispatch; never stored).
@@ -482,6 +486,20 @@ like the CMS's `/content/`:
 - **First sign-in.** Because messages were addressed to the person's id all along, the inbox simply has
   them. Invitations and other items sent before `first_sign_in_at` are shown under "Before you joined".
 
+## 8a. Write to us
+
+[ADR-0067](../../docs/adr/0067-write-to-us-and-messages-to-an-address.md), `messaging/server/src/contact.rs`. No address of ours receives email: every email's footer leads to Help
+(`[contact] help_path`), and Help to this form. An app mounts it with `import contact_screens` in the gateway and gives `member` `<app>.contact.send`.
+
+| Route or action (as the host sees it) | |
+|---|---|
+| `/contact?about=<route>` | The form, signed in or not; a visitor also leaves an address. "Include which phone and browser I use" can be switched off |
+| `contact.send` | Keeps it in `contact_messages`, publishes `messaging.contact.received` (no words in it) and tells everyone with `[contact] alert_role` that somebody wrote (`platform.contact-received`). A person gets a copy (`platform.contact-copy`), a visitor does not |
+| `/admin/contact`, `/admin/contact/{id}` | Who waits, oldest first; the answer goes out once by email (`platform.contact-answer`), or it is closed without one |
+
+`/inbox/emails` is the short version of the preferences for the You page: the reminder before a tile comes down, and news. Caps: `[limits.messaging.contact]`;
+messages are pruned after `keep_days`, and go with the person's account.
+
 ## 9. Campaigns
 
 An admin sends one template to many people: notices (`service`), marketing (`marketing`) and batches of
@@ -524,6 +542,7 @@ SQL only, `messaging/server/migrations/`; the bus in schema `bus`.
 | `dispatches` | `id` (v7), `message_id`, `channel`, `connector`, `status`, `reason`, `address_masked`, `address_hash`, `provider_id`, `attempts`, `queued_at`, `sent_at`, `final_at` |
 | `inbox_items` | `id`, `message_id`, `user_id`, `app`, `title`, `body` jsonb (BUI), `link`, `category`, `created_at`, `read_at`, `archived_at`; index `(user_id, archived_at, created_at desc)` |
 | `preferences` | `(user_id, category, channel)`, `enabled`, `source`, `updated_at` |
+| `contact_messages` | What people wrote to us and the answer (§8a): `app`, `user_id` or a visitor's `email`, `body`, `about`, `device`, `answer`, `answered_by`, `answered_at` |
 | `endpoints` | `id`, `user_id`, `channel`, `value` (encrypted at rest later), `status`, `created_at` (push, Telegram: later) |
 | `suppressions` | `(channel, address_hash)`, `reason`, `provider_event`, `created_at`, `lifted_by`, `lifted_at` |
 | `provider_events` | `connector`, `event_id` (unique), `dispatch_id`, `kind`, `payload` jsonb, `received_at` (kept `retention.provider_events_days`) |
@@ -546,6 +565,7 @@ rendered again from `params` + `copy_rev`); provider events and `dev_outbox` are
 | `/admin/templates`, `/admin/templates/{id}` | Definitions, channels, category, senders; copy status per revision (with problems); a preview per channel with the sample; **send me a test** |
 | `/admin/campaigns…` | §9: the list; `/new` (a template messaging sends that is not transactional, then its parameters and the audience); `/{id}` (audience, progress per status and channel, a preview with its parameters, **send me a test**, **start**, **schedule**, **pause**, **resume**, **cancel**, a link to its messages; BUI screens do not poll, so while it is under way a **Refresh progress** button, and it refetches when it reappears) |
 | `/admin/suppressions` | Search by address (hashed for the lookup, never stored), lift with a note |
+| `/admin/contact…` | §8a |
 | `/admin/outbox` | The dev connector's messages (development and staging) |
 
 Permissions: `messaging.admin.view`; actions `messaging.admin.message.resend`,
@@ -631,7 +651,7 @@ secret = ""
 [limits.messaging]
 recipients_per_request = 100
 params_bytes = 8192
-param_text_chars = 500
+param_text_chars = 2000
 non_transactional_per_person_per_day = 3
 invitations_per_person = 2
 invitation_window_days = 90
@@ -758,7 +778,7 @@ invitation from identity's CLI (no inviter) is not sent.
    production until step 4) hides the bell (§8).
 4. **Development**: `just dev` also runs messaging. Wording reaches messaging only from the CMS: after
    `just cms-seed` on a fresh database, run `cms resend --app messaging` (or the CMS must be running while
-   it seeds), else `message-plan` retries with "no valid copy".
+   it seeds), else messages go out with the compiled seed.
 5. Verified end to end on the local gateway: dev sign-in → the count, the list, an item and `inbox.*`
    actions through `/tiles/api`, `/todos/api` and `/store/api`; an admin's Invite → the invitee's first
    sign-in → `platform.invitation` in their inbox, the bell's count 1.

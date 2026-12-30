@@ -261,7 +261,8 @@ async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
     // Occupied tile, addressed one world-width away: canonicalised to (3, -4).
     let r = get_screen(&app, "/tile/19/-4/actions", None).await;
     assert_eq!(r.body["route"], "/tile/3/-4/actions");
-    assert!(r.body.get("toolbar").is_none() && r.body.get("footer").is_none());
+    assert_eq!(labels(&r.body["toolbar"]), ["Report"], "signed in or not");
+    assert!(r.body.get("footer").is_none());
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&member_cookie)).await;
     assert_eq!(labels(&r.body["toolbar"]), ["Report"]);
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&owner_cookie)).await;
@@ -272,7 +273,7 @@ async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
         ["Edit", "Take down"]
     );
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&admin_cookie)).await;
-    assert_eq!(labels(&r.body["toolbar"]), ["Hide listing"]);
+    assert_eq!(labels(&r.body["toolbar"]), ["Take it off the wall"]);
 
     // Paid for, but nothing on the wall yet: nobody is told to buy it, and its owner is told what to do.
     sqlx::query("UPDATE rentals SET listing_id = NULL WHERE x = 3 AND y = -4")
@@ -332,7 +333,7 @@ async fn actions_check_access_and_existence(pool: PgPool) {
     let app = app(&pool);
     let r = send(
         &app,
-        Request::post("/v1/ui/actions/listing.report")
+        Request::post("/v1/ui/actions/rental.create")
             .body(Body::from("{}"))
             .unwrap(),
     )
@@ -446,21 +447,19 @@ async fn a_lost_response_retried_with_the_same_key_replays_the_result(pool: PgPo
     let image = common::ready_image(&pool, ben, "#3B82F6").await;
     let listing = common::placed_listing(&pool, ben, "Bakery", &[image], (3, -4)).await;
     let (ana, _) = sign_in(&app, "ana@example.com").await;
-    let body = json!({ "listing_id": listing.to_string(), "reason": "Spam" });
+    let body = json!({ "listing_id": listing.to_string(), "kind": "scam", "reason": "Spam" });
     let first = action_with_key(&app, "listing.report", &ana, "intent-1", body.clone()).await;
     assert_eq!(first.body["status"], "ok", "{}", first.body);
-    // The retry would now say "already reported"; with the same key it gets the original answer.
+    // With the same key the retry gets the original answer.
     let retry = action_with_key(&app, "listing.report", &ana, "intent-1", body.clone()).await;
     assert_eq!(retry.status, StatusCode::OK);
     assert_eq!(retry.body, first.body);
     // A new intent (new key) runs again.
     let fresh = action_with_key(&app, "listing.report", &ana, "intent-2", body).await;
-    assert_eq!(
-        fresh.body["toast"]["text"],
-        "You have already reported this listing."
-    );
+    assert_eq!(fresh.body["status"], "ok", "twice is as good as once");
     // Reusing a key with a different body is refused.
-    let other = json!({ "listing_id": listing.to_string(), "reason": "Something else" });
+    let other =
+        json!({ "listing_id": listing.to_string(), "kind": "other", "reason": "Something else" });
     let reused = action_with_key(&app, "listing.report", &ana, "intent-1", other).await;
     assert_eq!(reused.body["status"], "error");
     assert_eq!(reused.body["code"], "idempotency_key_reused");
@@ -535,4 +534,62 @@ async fn every_action_and_admin_screen_needs_its_permission(pool: PgPool) {
         ))
         .unwrap();
     assert_eq!(send(&app, upload).await.status, StatusCode::NOT_FOUND);
+}
+
+/// Identity's `PATCH` and `DELETE /internal/users/{id}`; who has a role stays.
+async fn fake_accounts(has_roles: bool) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use axum::{extract::Path, routing::patch};
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (renamed, deleted) = (seen.clone(), seen.clone());
+    let router = Router::new().route(
+        "/internal/users/{id}",
+        patch(
+            move |Path(id): Path<String>, axum::Json(b): axum::Json<Value>| async move {
+                renamed
+                    .lock()
+                    .unwrap()
+                    .push(format!("{id} is {}", b["name"]));
+                StatusCode::NO_CONTENT
+            },
+        )
+        .delete(move |Path(id): Path<String>| async move {
+            if has_roles {
+                return StatusCode::CONFLICT;
+            }
+            deleted.lock().unwrap().push(format!("{id} is gone"));
+            StatusCode::NO_CONTENT
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    (format!("http://{addr}"), seen)
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn people_change_their_name_and_delete_their_account(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    for has_roles in [false, true] {
+        let (url, seen) = fake_accounts(has_roles).await;
+        let mut c = Config::defaults().unwrap();
+        c.auth.identity_internal_url = url;
+        let app = router(AppState::new(pool.clone(), c).unwrap()).unwrap();
+        let (ana, id) = sign_in(&app, "ana@example.com").await;
+        let r = action(&app, "account.rename", &ana, json!({ "name": "  " })).await;
+        assert_eq!(r.body["status"], "invalid", "{}", r.body);
+        let r = action(&app, "account.rename", &ana, json!({ "name": " Ana P. " })).await;
+        assert_eq!(r.body["status"], "ok", "{}", r.body);
+        let r = get_screen(&app, "/me/delete", Some(&ana)).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        assert!(r.body.to_string().contains("Keep my account"));
+        let r = action(&app, "account.delete", &ana, json!({})).await;
+        let mut want = vec![format!("{id} is \"Ana P.\"")];
+        if has_roles {
+            assert_eq!(r.body["code"], "has_roles", "{}", r.body);
+        } else {
+            assert_eq!(r.body["then"]["type"], "sign_out", "{}", r.body);
+            want.push(format!("{id} is gone"));
+        }
+        assert_eq!(*seen.lock().unwrap(), want);
+    }
 }

@@ -49,7 +49,7 @@ pub struct SignedIn {
 
 /// The user behind an external account: by provider subject, else the user with that (verified)
 /// email, which may be a person created before they ever signed in (ADR-0031), else a new user.
-/// Name, picture and email are refreshed from the provider on every sign-in. A new user gets
+/// Name (unless they chose one), picture and email are refreshed from the provider on every sign-in. A new user gets
 /// `default_roles`.
 pub async fn upsert_user(
     conn: &mut PgConnection,
@@ -124,7 +124,8 @@ pub async fn upsert_user(
         User,
         r#"UPDATE users
               SET email = $2, email_verified = true,
-                  name = COALESCE($3, name), picture_url = COALESCE($4, picture_url),
+                  name = CASE WHEN name_chosen THEN name ELSE COALESCE($3, name) END,
+                  picture_url = COALESCE($4, picture_url),
                   updated_at = now(), last_sign_in_at = now(),
                   first_sign_in_at = COALESCE(first_sign_in_at, now())
             WHERE id = $1
@@ -288,6 +289,49 @@ pub async fn erase_never_signed_in(conn: &mut PgConnection, id: Uuid) -> Result<
         == 1)
 }
 
+/// Gives a person the name they chose; whether it changed (`None`: no such person).
+pub async fn rename(
+    conn: &mut PgConnection,
+    id: Uuid,
+    name: &str,
+) -> Result<Option<bool>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"UPDATE users u SET name = $2, name_chosen = true, updated_at = now()
+             FROM (SELECT id, name FROM users WHERE id = $1 FOR UPDATE) old
+            WHERE u.id = old.id RETURNING old.name IS DISTINCT FROM u.name AS "changed!""#,
+        id,
+        name,
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+/// Deletes a person, with their sessions, accounts and roles; whether there was one. The trail of their
+/// sign-ins stays as counts: where and with what goes.
+pub async fn delete_user(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE sign_in_events SET ip = NULL, user_agent = NULL, detail = NULL WHERE user_id = $1",
+        id
+    )
+    .execute(&mut *conn)
+    .await?;
+    // What was done stays on record; whose address it was does not.
+    sqlx::query!(
+        "UPDATE admin_audit
+            SET subject_email = CASE WHEN subject_id = $1 THEN 'deleted account' ELSE subject_email END,
+                actor_email   = CASE WHEN actor_id = $1 THEN 'deleted account' ELSE actor_email END
+          WHERE subject_id = $1 OR actor_id = $1",
+        id
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(sqlx::query!("DELETE FROM users WHERE id = $1", id)
+        .execute(conn)
+        .await?
+        .rows_affected()
+        == 1)
+}
+
 /// People who never signed in and were created more than `days` ago, oldest first.
 pub async fn stale_never_signed_in(
     db: &PgPool,
@@ -443,6 +487,8 @@ pub struct NewSession<'a> {
     pub user_agent: Option<&'a str>,
     pub ip: Option<&'a str>,
     pub expires_at: OffsetDateTime,
+    /// It carries only the roles everybody has.
+    pub everyday: bool,
 }
 
 /// Creates a session, then keeps the user within `cap` live sessions (expired and revoked ones go
@@ -460,8 +506,9 @@ pub async fn create_session(
     .execute(&mut *conn)
     .await?;
     sqlx::query!(
-        "INSERT INTO sessions (id, user_id, kind, app_id, token_hash, user_agent, ip, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "INSERT INTO sessions (id, user_id, kind, app_id, token_hash, user_agent, ip, expires_at,
+                               everyday)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         id,
         s.user_id,
         s.kind,
@@ -470,6 +517,7 @@ pub async fn create_session(
         s.user_agent,
         s.ip,
         s.expires_at,
+        s.everyday,
     )
     .execute(&mut *conn)
     .await?;
@@ -484,16 +532,24 @@ pub async fn create_session(
     Ok(id)
 }
 
-/// The live session with this id and an active user (bearer tokens name their session).
-pub async fn live_session_by_id(db: &PgPool, id: Uuid) -> Result<Option<LiveSession>, sqlx::Error> {
+/// The live session with this id and an active user (bearer tokens name their session). An everyday session has
+/// only those of the person's roles that are among `default_roles`.
+pub async fn live_session_by_id(
+    db: &PgPool,
+    id: Uuid,
+    default_roles: &[String],
+) -> Result<Option<LiveSession>, sqlx::Error> {
     sqlx::query_as!(
         LiveSession,
         r#"SELECT s.id AS session_id, s.kind, s.app_id, s.expires_at, s.last_seen_at,
                   u.id AS user_id, u.email, u.name, u.picture_url,
-                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS "roles!"
+                  ARRAY(SELECT r.role FROM user_roles r
+                         WHERE r.user_id = u.id AND (NOT s.everyday OR r.role = ANY($2))
+                         ORDER BY r.role) AS "roles!"
              FROM sessions s JOIN users u ON u.id = s.user_id
             WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status = 'active'"#,
         id,
+        default_roles,
     )
     .fetch_optional(db)
     .await
@@ -567,6 +623,7 @@ pub enum Refresh {
 /// Rotates a session's refresh token from `old` to `new`: a `browser` session, or a `native` one of
 /// `app_id`. The token before the current one still works for `grace_secs` after it was rotated (the
 /// answer may never have arrived); after that it revokes the session.
+#[allow(clippy::too_many_arguments)]
 pub async fn rotate_refresh(
     db: &PgPool,
     kind: &str,
@@ -575,6 +632,7 @@ pub async fn rotate_refresh(
     new: &[u8; 32],
     expires_at: OffsetDateTime,
     grace_secs: i64,
+    default_roles: &[String],
 ) -> Result<Refresh, sqlx::Error> {
     let mut tx = db.begin().await?;
     // `last_seen_at` is when the token last rotated; a use within the grace period does not extend it.
@@ -616,7 +674,7 @@ pub async fn rotate_refresh(
         });
     };
     tx.commit().await?;
-    Ok(match live_session_by_id(db, id).await? {
+    Ok(match live_session_by_id(db, id, default_roles).await? {
         Some(s) => Refresh::Rotated(Box::new(s)),
         None => Refresh::Invalid,
     })
@@ -714,13 +772,188 @@ pub async fn take_flow(db: &PgPool, hash: &[u8; 32]) -> Result<Option<Flow>, sql
     .await
 }
 
+/// A sign-in link to send (ADR-0069).
+pub struct EmailLink<'a> {
+    pub flow: &'a [u8; 32],
+    pub email: &'a str,
+    pub email_hash: &'a [u8; 32],
+    /// Where the request came from.
+    pub place: &'a str,
+    pub link: &'a [u8; 32],
+    pub code: &'a [u8; 32],
+    pub expires_at: OffsetDateTime,
+}
+
+/// Whether a sign-in link may go out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sending {
+    Go,
+    /// The sign-in is over.
+    Gone,
+    TooSoon,
+    /// A day's cap, of the address or of the place.
+    TooMany,
+}
+
+/// Gives a sign-in its newest link and code (an older email stops working), within the caps.
+pub async fn send_email_link(
+    conn: &mut PgConnection,
+    l: &EmailLink<'_>,
+    limits: &crate::config::Limits,
+) -> Result<Sending, sqlx::Error> {
+    // Two at once would each count without the other.
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtext('identity.email_sends'))")
+        .execute(&mut *conn)
+        .await?;
+    let flow = sqlx::query!(
+        r#"SELECT COALESCE(email = $3 AND email_sent_at > now() - make_interval(secs => $2), false) AS "soon!"
+             FROM login_flows WHERE flow_hash = $1 AND expires_at > now() FOR UPDATE"#,
+        &l.flow[..],
+        limits.email_resend_secs as f64,
+        l.email,
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    match flow {
+        None => return Ok(Sending::Gone),
+        Some(f) if f.soon => return Ok(Sending::TooSoon),
+        Some(_) => {}
+    }
+    sqlx::query!("DELETE FROM email_sends WHERE sent_at < now() - interval '1 day'")
+        .execute(&mut *conn)
+        .await?;
+    let sent = sqlx::query!(
+        r#"SELECT count(*) FILTER (WHERE email_hash = $1) AS "address!",
+                  count(*) FILTER (WHERE place = $2) AS "place!"
+             FROM email_sends WHERE email_hash = $1 OR place = $2"#,
+        &l.email_hash[..],
+        l.place,
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if sent.address >= limits.emails_per_address_per_day
+        || sent.place >= limits.emails_per_place_per_day
+    {
+        return Ok(Sending::TooMany);
+    }
+    sqlx::query!(
+        "INSERT INTO email_sends (email_hash, place) VALUES ($1, $2)",
+        &l.email_hash[..],
+        l.place,
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE login_flows
+            SET email = $2, email_link_hash = $3, email_code_hash = $4, email_sent_at = now(),
+                expires_at = greatest(expires_at, $5)
+          WHERE flow_hash = $1",
+        &l.flow[..],
+        l.email,
+        &l.link[..],
+        &l.code[..],
+        l.expires_at,
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(Sending::Go)
+}
+
+/// What became of a code somebody typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Typed {
+    Right,
+    Wrong,
+    /// This sign-in has had its tries, whatever was typed. Its link still works.
+    NoMoreTries,
+}
+
+/// Counts one more try of a code: the address it went to, and what became of it. `None` when there is no such
+/// sign-in.
+pub async fn try_email_code(
+    db: &PgPool,
+    flow: &[u8; 32],
+    code: &[u8; 32],
+    most: i32,
+) -> Result<Option<(String, Typed)>, sqlx::Error> {
+    let tried = sqlx::query!(
+        r#"UPDATE login_flows SET email_tries = email_tries + 1
+            WHERE flow_hash = $1 AND expires_at > now() AND email IS NOT NULL AND email_tries < $3
+        RETURNING email AS "email!", email_code_hash = $2 AS "right!""#,
+        &flow[..],
+        &code[..],
+        most,
+    )
+    .fetch_optional(db)
+    .await?;
+    if let Some(r) = tried {
+        let typed = if r.right { Typed::Right } else { Typed::Wrong };
+        return Ok(Some((r.email, typed)));
+    }
+    Ok(sqlx::query_scalar!(
+        r#"SELECT email AS "email!" FROM login_flows
+            WHERE flow_hash = $1 AND expires_at > now() AND email IS NOT NULL"#,
+        &flow[..],
+    )
+    .fetch_optional(db)
+    .await?
+    .map(|email| (email, Typed::NoMoreTries)))
+}
+
+/// The client's state of the live sign-in a link belongs to.
+pub async fn state_of_link(
+    db: &PgPool,
+    link: &[u8; 32],
+) -> Result<Option<Option<String>>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT client_state FROM login_flows WHERE email_link_hash = $1 AND expires_at > now()",
+        &link[..],
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// Consumes the sign-in a link belongs to, with the address it went to.
+pub async fn take_flow_of_link(
+    db: &PgPool,
+    link: &[u8; 32],
+) -> Result<Option<(Flow, String)>, sqlx::Error> {
+    Ok(sqlx::query!(
+        r#"DELETE FROM login_flows
+            WHERE email_link_hash = $1 AND expires_at > now() AND email IS NOT NULL
+              AND redirect_uri IS NOT NULL
+        RETURNING app_id, redirect_uri AS "redirect_uri!", client_state,
+                  code_challenge AS "code_challenge!", email AS "email!""#,
+        &link[..],
+    )
+    .fetch_optional(db)
+    .await?
+    .map(|r| {
+        (
+            Flow {
+                app_id: r.app_id,
+                redirect_uri: r.redirect_uri,
+                client_state: r.client_state,
+                code_challenge: r.code_challenge,
+                provider: None,
+                provider_nonce: None,
+                provider_verifier: None,
+            },
+            r.email,
+        )
+    }))
+}
+
 pub struct Code {
     pub user_id: Uuid,
     pub app_id: String,
     pub redirect_uri: String,
     pub code_challenge: String,
+    /// Its session is an everyday one.
+    pub everyday: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn create_code(
     conn: &mut PgConnection,
     hash: &[u8; 32],
@@ -729,19 +962,21 @@ pub async fn create_code(
     redirect_uri: &str,
     challenge: &str,
     expires_at: OffsetDateTime,
+    everyday: bool,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!("DELETE FROM auth_codes WHERE expires_at <= now()")
         .execute(&mut *conn)
         .await?;
     sqlx::query!(
-        "INSERT INTO auth_codes (code_hash, user_id, app_id, redirect_uri, code_challenge, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO auth_codes (code_hash, user_id, app_id, redirect_uri, code_challenge, expires_at, everyday)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
         &hash[..],
         user_id,
         app_id,
         redirect_uri,
         challenge,
         expires_at,
+        everyday,
     )
     .execute(conn)
     .await?;
@@ -753,7 +988,7 @@ pub async fn take_code(db: &PgPool, hash: &[u8; 32]) -> Result<Option<Code>, sql
     sqlx::query_as!(
         Code,
         "DELETE FROM auth_codes WHERE code_hash = $1 AND expires_at > now()
-         RETURNING user_id, app_id, redirect_uri, code_challenge",
+         RETURNING user_id, app_id, redirect_uri, code_challenge, everyday",
         &hash[..],
     )
     .fetch_optional(db)

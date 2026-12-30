@@ -83,3 +83,16 @@ pub async fn forget(db: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error
         .await?;
     Ok(())
 }
+
+/// What `id` is called.
+pub async fn display_name(
+    db: impl sqlx::PgExecutor<'_>,
+    id: Uuid,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT display_name AS "display_name!" FROM people WHERE id = $1"#,
+        id
+    )
+    .fetch_optional(db)
+    .await
+}

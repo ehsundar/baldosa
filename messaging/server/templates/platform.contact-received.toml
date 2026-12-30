@@ -1,0 +1,17 @@
+# Sent by messaging when somebody writes to us (ADR-0067, messaging/docs/messaging.md §8a), to everyone with the
+# role `[contact] alert_role`. What they wrote is not in it: it is read in the admin, where it goes when they do.
+id = "platform.contact-received"
+name = "Somebody wrote to us"
+category = "transactional"
+channels = ["inbox", "email"]
+senders = ["messaging"]
+link = "{{contact_url}}"
+why = "You get this because you answer the people who write to us."
+
+# The message in the admin.
+[[params]]
+name = "contact_url"
+type = "url"
+
+[sample]
+contact_url = "https://baldosa.app/admin/messaging/contact/01930000-0000-7000-8000-000000000042"

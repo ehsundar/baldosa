@@ -883,6 +883,32 @@ fn components() -> Vec<Fixture> {
             ])]),
         )
         .since("1.7"),
+        fx(
+            "component.section_folded",
+            "BUI 1.8. Two questions, closed: \"What are coins?\" and \"Who can see my picture?\", each with a mark that it opens. \
+             A tap opens one and shows its text under it; another closes it. Clients without 1.8 show both texts.",
+            screen("component.section_folded", "section_folded").body(ui![
+                section(
+                    "What are coins?",
+                    ui![text("One coin lights one tile for one day.")]
+                )
+                .folded(),
+                section("Who can see my picture?", ui![text("Everybody.")]).folded(),
+            ]),
+        )
+        .since("1.8"),
+        fx(
+            "component.toggle_saves",
+            "BUI 1.8. A form with one switch, \"A tile is about to come down\", on, with \"One email, the day before\" in small \
+             under it. Switching it submits the form at once. Clients without 1.8 show the switch without the small text.",
+            screen("component.toggle_saves", "toggle_saves").body(ui![form(
+                "f",
+                ui![toggle("ends", "A tile is about to come down", true)
+                    .help("One email, the day before")
+                    .on_change(Action::submit("inbox.preferences.save"))]
+            )]),
+        )
+        .since("1.8"),
     ]
 }
 

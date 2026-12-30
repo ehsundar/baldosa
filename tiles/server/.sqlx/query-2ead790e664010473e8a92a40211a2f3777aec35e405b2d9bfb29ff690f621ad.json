@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO reports (id, listing_id, reporter_id, kind, reason) VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (listing_id, reporter_id) WHERE status = 'open' DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2ead790e664010473e8a92a40211a2f3777aec35e405b2d9bfb29ff690f621ad"
+}

@@ -16,12 +16,24 @@ pub use params::{Param, ParamType, Value as ParamValue, Values};
 /// Every template file, compiled in. A new file needs its line here (a test checks the directory).
 pub const FILES: &[(&str, &str)] = &[
     (
-        "tiles.rental-expiring.toml",
-        include_str!("../../templates/tiles.rental-expiring.toml"),
+        "identity.sign-in-link.toml",
+        include_str!("../../templates/identity.sign-in-link.toml"),
     ),
     (
         "mosaic.notice.toml",
         include_str!("../../templates/mosaic.notice.toml"),
+    ),
+    (
+        "platform.contact-answer.toml",
+        include_str!("../../templates/platform.contact-answer.toml"),
+    ),
+    (
+        "platform.contact-copy.toml",
+        include_str!("../../templates/platform.contact-copy.toml"),
+    ),
+    (
+        "platform.contact-received.toml",
+        include_str!("../../templates/platform.contact-received.toml"),
     ),
     (
         "platform.invitation.toml",
@@ -50,6 +62,34 @@ pub const FILES: &[(&str, &str)] = &[
     (
         "store.receipt.toml",
         include_str!("../../templates/store.receipt.toml"),
+    ),
+    (
+        "tiles.comes-down.toml",
+        include_str!("../../templates/tiles.comes-down.toml"),
+    ),
+    (
+        "tiles.comes-down-no-coins.toml",
+        include_str!("../../templates/tiles.comes-down-no-coins.toml"),
+    ),
+    (
+        "tiles.first-up.toml",
+        include_str!("../../templates/tiles.first-up.toml"),
+    ),
+    (
+        "tiles.picture-back.toml",
+        include_str!("../../templates/tiles.picture-back.toml"),
+    ),
+    (
+        "tiles.picture-hidden.toml",
+        include_str!("../../templates/tiles.picture-hidden.toml"),
+    ),
+    (
+        "tiles.rental-expiring.toml",
+        include_str!("../../templates/tiles.rental-expiring.toml"),
+    ),
+    (
+        "tiles.reported.toml",
+        include_str!("../../templates/tiles.reported.toml"),
     ),
 ];
 
@@ -138,6 +178,10 @@ struct File {
     #[serde(default)]
     reach_never_signed_in: bool,
     #[serde(default)]
+    to_address: bool,
+    #[serde(default)]
+    why: Option<String>,
+    #[serde(default)]
     link: Option<String>,
     #[serde(default)]
     device: Option<device::Target>,
@@ -160,6 +204,12 @@ pub struct Template {
     /// Apps allowed to request it (`messaging` for messaging's own, such as invitations).
     pub senders: Vec<String>,
     pub reach_never_signed_in: bool,
+    /// It may go to an email address instead of a person ([`MessageRequest::to_address`]); transactional, email only.
+    ///
+    /// [`MessageRequest::to_address`]: messaging_client::MessageRequest::to_address
+    pub to_address: bool,
+    /// The footer's "why you get this"; without it, the category's sentence.
+    pub why: Option<String>,
     /// The `url` parameter the inbox item and the email button point at.
     pub link: Option<String>,
     /// `[device]`: where a device's notification belongs. Present exactly when `external` has the device.
@@ -259,6 +309,13 @@ impl File {
                 "an invitation must set reach_never_signed_in = true (it only reaches people who never signed in)".into(),
             ));
         }
+        if self.to_address
+            && (self.category != Category::Transactional || external != [Channel::Email])
+        {
+            return Err(bad(
+                "to_address is for transactional email: nobody chose anything at an address".into(),
+            ));
+        }
         let to_devices = external.contains(&Channel::Device);
         if to_devices != self.device.is_some() {
             return Err(bad("channel device and a [device] table go together".into()));
@@ -317,6 +374,8 @@ impl File {
             external,
             senders,
             reach_never_signed_in: self.reach_never_signed_in,
+            to_address: self.to_address,
+            why: self.why,
             link,
             device,
             params,

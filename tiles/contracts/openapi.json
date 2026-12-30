@@ -381,6 +381,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "pause_max_days": {
+            "description": "The most days a tile waits while its picture is off the wall because we took it down.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "reminders_per_pass": {
             "description": "Rentals reminded per pass.",
             "format": "int32",
@@ -400,6 +406,7 @@
           "max_paid_ahead_days",
           "expiry_reminder_secs",
           "reminders_per_pass",
+          "pause_max_days",
           "warn_days",
           "move_steps"
         ],
@@ -431,12 +438,22 @@
             "minimum": 0,
             "type": "integer"
           },
+          "hidden_reason_max": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "link_url_max": {
             "format": "int32",
             "minimum": 0,
             "type": "integer"
           },
           "listings_per_user": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name_max": {
             "format": "int32",
             "minimum": 0,
             "type": "integer"
@@ -463,8 +480,10 @@
           "description_max",
           "link_url_max",
           "contact_max",
+          "name_max",
           "listings_per_user",
-          "report_reason_max"
+          "report_reason_max",
+          "hidden_reason_max"
         ],
         "type": "object"
       },

@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(sign_in::screen(&ctx(None), Some(\"/rent/3/-4\")))"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "sign_in",
   "route": "/sign-in?then=/rent/3/-4",
   "title": "Sign in",
@@ -26,8 +26,8 @@ expression: "checked(sign_in::screen(&ctx(None), Some(\"/rent/3/-4\")))"
     },
     {
       "type": "embed",
-      "id": "cms-blocks-sign-in-intro",
-      "route": "/pages/blocks/sign-in-intro",
+      "id": "cms-blocks-signing-in",
+      "route": "/pages/blocks/signing-in",
       "fallback": {
         "type": "text",
         "text": "Your tiles and coins are kept under your name. Looking around needs no account.",
@@ -40,7 +40,8 @@ expression: "checked(sign_in::screen(&ctx(None), Some(\"/rent/3/-4\")))"
       "island": "sign_in",
       "props": {
         "providers": [
-          "google"
+          "google",
+          "email"
         ],
         "then": {
           "type": "navigate",
@@ -52,6 +53,26 @@ expression: "checked(sign_in::screen(&ctx(None), Some(\"/rent/3/-4\")))"
         "tone": "warning",
         "text": "Update the app to sign in."
       }
+    },
+    {
+      "type": "rich_text",
+      "spans": [
+        {
+          "text": "By signing in you agree to the "
+        },
+        {
+          "text": "rules and privacy page",
+          "link": {
+            "type": "navigate",
+            "route": "/pages/help/rules"
+          }
+        },
+        {
+          "text": "."
+        }
+      ],
+      "style": "body",
+      "tone": "default"
     }
   ]
 }

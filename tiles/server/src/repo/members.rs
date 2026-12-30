@@ -68,6 +68,31 @@ pub async fn insert(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Member>,
     .map(Member::from))
 }
 
+/// Forgets an erased person: the member, their pictures at the next clean-up, and that it was they who
+/// reported something.
+pub async fn forget(conn: &mut PgConnection, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE reports SET reporter_id = NULL WHERE reporter_id = $1",
+        id
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE images SET unreferenced_since = '2000-01-01T00:00:00Z'
+          WHERE owner_id = $1 AND unreferenced_since IS NOT NULL",
+        id
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!("DELETE FROM action_idempotency WHERE user_id = $1", id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!("DELETE FROM members WHERE user_id = $1", id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// A member as the admin screens list them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserSummary {

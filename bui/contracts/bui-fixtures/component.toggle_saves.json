@@ -1,0 +1,26 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "help": "One email, the day before",
+          "label": "A tile is about to come down",
+          "name": "ends",
+          "on_change": {
+            "action_id": "inbox.preferences.save",
+            "type": "submit"
+          },
+          "type": "toggle",
+          "value": true
+        }
+      ],
+      "id": "f",
+      "type": "form"
+    }
+  ],
+  "bui": "1.8",
+  "id": "component.toggle_saves",
+  "presentation": "push",
+  "route": "/dev/gallery/component.toggle_saves",
+  "title": "toggle_saves"
+}

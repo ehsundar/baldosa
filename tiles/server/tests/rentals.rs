@@ -14,11 +14,14 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tiles::{
+    admin,
     app::{AppState, router},
+    coins::Actor,
     config::Config,
     db::MIGRATOR,
     rentals::{self, PayWith, RentError, RentRequest},
-    repo::{chunks, world},
+    repo::{chunks, rentals as repo_rentals, world},
+    store::client::StoreClient,
 };
 use time::OffsetDateTime;
 use tower::ServiceExt;
@@ -926,16 +929,12 @@ async fn reports_and_moderation(pool: PgPool) {
             .status,
         StatusCode::OK
     );
-    let body = json!({ "listing_id": listing.to_string(), "reason": "Spam" });
-    let r = action(&app, "listing.report", &ben, body.clone()).await;
-    assert_eq!(r.body["status"], "ok", "{}", r.body);
-    let r = action(&app, "listing.report", &ben, body).await;
-    assert!(
-        r.body["toast"]["text"]
-            .as_str()
-            .unwrap()
-            .contains("already")
-    );
+    let body = json!({ "listing_id": listing.to_string(), "kind": "scam", "reason": "" });
+    for _ in 0..2 {
+        // Twice is as good as once.
+        let r = action(&app, "listing.report", &ben, body.clone()).await;
+        assert_eq!(r.body["status"], "ok", "{}", r.body);
+    }
 
     let queue = screen(&app, "/admin/reports", Some(&boss)).await;
     assert_eq!(queue.status, StatusCode::OK, "{}", queue.body);
@@ -944,13 +943,19 @@ async fn reports_and_moderation(pool: PgPool) {
         .await
         .unwrap();
     let detail = screen(&app, &format!("/admin/reports/{report}"), Some(&boss)).await;
-    assert!(detail.body.to_string().contains("admin.listing.hide"));
+    let why = format!("/admin/listings/{listing}/hide");
+    assert!(detail.body.to_string().contains(&why));
+    assert_eq!(screen(&app, &why, Some(&boss)).await.status, StatusCode::OK);
+    let mute = json!({ "listing_id": listing.to_string() });
+    let mute = action(&app, "admin.listing.hide", &boss, mute).await;
+    assert_eq!(mute.body["status"], "invalid", "{}", mute.body);
 
     let hide = action(
         &app,
         "admin.listing.hide",
         &boss,
-        json!({ "listing_id": listing.to_string() }),
+        json!({ "listing_id": listing.to_string(), "why": "scam",
+                "words": "Your link asks\nfor a bank card." }),
     )
     .await;
     assert_eq!(hide.body["status"], "ok", "{}", hide.body);
@@ -966,6 +971,20 @@ async fn reports_and_moderation(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(open, 0);
+
+    // The way back is on the tile itself, for admins only; others are not told a date that will move.
+    let part = screen(&app, "/tile/3/1/actions", Some(&boss)).await;
+    assert!(
+        part.body.to_string().contains("admin.listing.unhide"),
+        "{}",
+        part.body
+    );
+    let part = screen(&app, "/tile/3/1/actions", None)
+        .await
+        .body
+        .to_string();
+    assert!(part.contains("not on the wall right now"), "{part}");
+    assert!(!part.contains("unhide") && !part.contains("bank card"));
 
     let unhide = action(
         &app,
@@ -1306,8 +1325,192 @@ fn bus_limits() -> bus::Limits {
     tiles::config::Config::defaults().unwrap().limits.bus
 }
 
-/// `rentals-remind` (tiles/docs/coins-and-rentals.md §6): one `tiles.rental-expiring` per paid period
-/// end, a day before it, with the tile's link and its ad's title; a renewal re-arms it.
+/// While its picture is off the wall a tile's days wait, and the owner reads why (ADR-0068).
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn days_wait_while_a_picture_is_taken_down(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    fake_wallet::start_current(&pool).await;
+    world(&pool).await;
+    let app = app(&pool);
+    let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
+    let image = ready_image(&pool, ana_id, "#3B82F6").await;
+    let listing = placed_listing(&pool, ana_id, "Bakery", &[image], (3, 1)).await;
+    let c = config();
+    let rental = async || {
+        repo_rentals::blocking(&pool, 3, 1, now())
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let asked = async || -> Vec<serde_json::Value> {
+        sqlx::query_scalar(
+            "SELECT payload FROM bus.messages WHERE topic = 'tiles.messaging.request' ORDER BY id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let before = rental().await;
+    let day = time::Duration::days(1);
+
+    let hide = admin::hide_listing(&pool, &c, Actor::Cli, listing, "It asks for a bank card.")
+        .await
+        .unwrap();
+    assert!(hide.changed);
+    let hidden = rental().await;
+    assert!(hidden.paused_at.is_some());
+    assert_eq!(hidden.end - before.end, day * 60);
+    let mail = asked().await.pop().unwrap();
+    assert_eq!(mail["template"], "tiles.picture-hidden");
+    assert_eq!(mail["params"]["reason"], "It asks for a bank card.");
+    // Its owner reads why on the tile, and nobody else does.
+    let own = screen(&app, "/tile/3/1/actions", Some(&ana)).await.body;
+    assert!(
+        own.to_string().contains("It asks for a bank card."),
+        "{own}"
+    );
+    let other = screen(&app, "/tile/3/1/actions", None).await.body;
+    assert!(!other.to_string().contains("bank card"), "{other}");
+    let mine = screen(&app, "/me/tiles", Some(&ana)).await.body;
+    assert!(mine.to_string().contains("days are paused"), "{mine}");
+    // Nobody is told of the end that the pause moved on: the days left are the ones from before it.
+    let left = tiles_core::rentals::days_left(before.end.unix_timestamp(), now().unix_timestamp());
+    assert!(
+        own.to_string()
+            .contains(&format!("The {left} days left are not returned")),
+        "{own}"
+    );
+    let longer = screen(&app, "/rent/3/1", Some(&ana)).await.body.to_string();
+    assert!(
+        longer.contains("Its days are paused") && longer.contains(&format!("{left} days left")),
+        "{longer}"
+    );
+
+    // Five days later it is back, with the days it had.
+    let pretend = "UPDATE rentals SET paused_at = paused_at - interval '5 days'";
+    sqlx::query(pretend).execute(&pool).await.unwrap();
+    admin::unhide_listing(&pool, &c, Actor::Cli, listing)
+        .await
+        .unwrap();
+    let back = rental().await;
+    assert!(back.paused_at.is_none());
+    let moved: time::Duration = back.end - before.end - day * 5;
+    assert!(moved.abs() < time::Duration::minutes(1), "{moved}");
+    assert_eq!(
+        back.blocked_until - back.end,
+        before.blocked_until - before.end
+    );
+    assert_eq!(
+        asked().await.pop().unwrap()["template"],
+        "tiles.picture-back"
+    );
+
+    // Another picture ends the pause too.
+    admin::hide_listing(&pool, &c, Actor::Cli, listing, "Again.")
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    repo_rentals::set_listing(&mut tx, back.id, None)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let after = rental().await;
+    assert!(after.paused_at.is_none());
+    assert!((after.end - back.end).abs() < time::Duration::minutes(1));
+}
+
+/// Anybody may report, a few times a day from one place, and whoever looks at reports is told.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_visitor_reports_a_picture(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    fake_wallet::start_current(&pool).await;
+    world(&pool).await;
+    let app = app(&pool);
+    let (_, ana_id) = sign_in(&app, "ana@example.com").await;
+    let image = ready_image(&pool, ana_id, "#3B82F6").await;
+    let listing = placed_listing(&pool, ana_id, "Bakery", &[image], (3, 1)).await;
+    assert_eq!(
+        screen(&app, &format!("/report/{listing}"), None)
+            .await
+            .status,
+        StatusCode::OK
+    );
+    let report = async || {
+        send(
+            &app,
+            Request::post("/v1/ui/actions/listing.report")
+                .header("content-type", "application/json")
+                .header("baldosa-ui", "1.8")
+                .body(Body::from(
+                    json!({ "listing_id": listing.to_string(), "kind": "not_theirs",
+                            "reason": "That is me." })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .0
+        .body
+    };
+    let most = config().limits.rate.reports_per_address.requests;
+    for _ in 0..most {
+        let r = report().await;
+        assert_eq!(r["status"], "ok", "{r}");
+    }
+    assert_eq!(report().await["code"], "rate_limited");
+    let anonymous: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM reports WHERE reporter_id IS NULL AND kind = 'not_theirs'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(anonymous, i64::from(most));
+    let told: serde_json::Value = sqlx::query_scalar(
+        "SELECT payload FROM bus.messages WHERE topic = 'tiles.messaging.request' LIMIT 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (&told["template"], &told["to_role"]),
+        (&json!("tiles.reported"), &json!("admin"))
+    );
+}
+
+/// Somebody's first tile with a picture brings one email, later ones none.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_first_tile_is_told_by_email(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    fake_wallet::start_current(&pool).await;
+    world(&pool).await;
+    let ana = user(&pool, "Ana").await;
+    grant(&pool, ana, 1_000).await;
+    let c = config();
+    for (i, x) in [3, 4].into_iter().enumerate() {
+        let image = ready_image(&pool, ana, "#3B82F6").await;
+        let ad = draft_listing(&pool, ana, "Bakery", &[image]).await;
+        let req = RentRequest {
+            x,
+            y: 1,
+            days: 7,
+            listing: Some(ad),
+            pay_with: PayWith::Coins,
+        };
+        rentals::create(&pool, &c, ana, req, &format!("k{i}"), now())
+            .await
+            .unwrap();
+    }
+    let templates: Vec<String> = sqlx::query_scalar(
+        "SELECT payload->>'template' FROM bus.messages WHERE topic = 'tiles.messaging.request'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(templates, ["tiles.first-up"]);
+}
+
+/// `rentals-remind` (tiles/docs/coins-and-rentals.md §6): one `tiles.comes-down` per paid period
+/// end, a day before it, with the tile's link and its picture's name; a renewal re-arms it.
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
@@ -1317,14 +1520,31 @@ async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPo
     let ben = user(&pool, "Ben").await;
     grant(&pool, ben, 1_000).await;
     let image = ready_image(&pool, ana, "#3B82F6").await;
-    let listing = placed_listing(&pool, ana, "Ana's bakery", &[image], (3, 1)).await; // 30 days
+    placed_listing(&pool, ana, "Ana's bakery", &[image], (3, 1)).await; // 30 days
     let ben_rental = rent(&pool, ben, 5, 6, 7).await.unwrap().rental;
     let c = config();
     let remind = |at: OffsetDateTime| {
         let (pool, c) = (pool.clone(), c.clone());
         async move {
             let mut tx = pool.begin().await.unwrap();
-            let out = rentals::remind(&mut tx, &c, at).await.unwrap();
+            let requests = rentals::remind(&mut tx, &c, &StoreClient::new(&c), at)
+                .await
+                .unwrap();
+            let n = i64::try_from(requests.len()).unwrap();
+            for m in requests {
+                tiles::events::send(&mut tx, &c.limits.bus, m)
+                    .await
+                    .unwrap();
+            }
+            // As messaging gets them.
+            let out: Vec<Value> = sqlx::query_scalar(
+                "SELECT payload FROM bus.messages WHERE topic = 'tiles.messaging.request'
+                  ORDER BY id DESC LIMIT $1",
+            )
+            .bind(n)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
             tx.commit().await.unwrap();
             out
         }
@@ -1337,25 +1557,16 @@ async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPo
     // A day before Ben's week ends: Ben only, once.
     let at = now() + day * 6 + time::Duration::hours(1);
     let sent = remind(at).await;
-    let end = ben_rental.end;
-    let expected = messaging_client::request(
-        "tiles",
-        &messaging_client::MessageRequest::new(
-            "tiles.rental-expiring",
-            vec![ben],
-            json!({
-                "x": 5, "y": 6,
-                "ends_at": end.format(&time::format_description::well_known::Rfc3339).unwrap(),
-                "grace_days": 3,
-                "tile_url": "https://baldosa.app/tiles/@5,6",
-            })
-            .as_object()
-            .unwrap()
-            .clone(),
-        )
-        .correlation(ben_rental.id),
-    );
-    assert_eq!(sent, vec![expected]);
+    assert_eq!(sent.len(), 1);
+    let asked = &sent[0];
+    assert_eq!(asked["template"], "tiles.comes-down");
+    assert_eq!(asked["to"], json!([ben]));
+    let p = &asked["params"];
+    assert_eq!(p["name"], "Your tile", "nothing is on it");
+    assert_eq!(p["coins"], "930 coins");
+    assert_eq!(p["more_days"], "93 more days");
+    assert_eq!(p["held_for"], "3 days");
+    assert_eq!(p["tile_url"], "https://baldosa.app/tiles/@5,6");
     assert!(remind(at).await.is_empty(), "one reminder per period end");
 
     // Renewed: reminded again before the new end, not before.
@@ -1365,38 +1576,16 @@ async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPo
     assert!(remind(at).await.is_empty());
     assert_eq!(remind(at + day * 7).await.len(), 1);
 
-    // Ana's month: her ad's title comes along.
+    // Ana's month: her picture's name comes along, and without coins the way on is to get some.
     let sent = remind(now() + day * 29 + time::Duration::hours(1)).await;
     assert_eq!(sent.len(), 1);
-    let ana_rental = sqlx::query_scalar!("SELECT id FROM rentals WHERE listing_id = $1", listing)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    let mut params = json!({ "x": 3, "y": 1, "grace_days": 3,
-                             "tile_url": "https://baldosa.app/tiles/@3,1",
-                             "ad_title": "Ana's bakery" });
-    let ends = sqlx::query_scalar!(
-        r#"SELECT upper(period) AS "e!" FROM rentals WHERE id = $1"#,
-        ana_rental
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    params["ends_at"] = json!(
-        ends.format(&time::format_description::well_known::Rfc3339)
-            .unwrap()
-    );
+    let asked = &sent[0];
+    assert_eq!(asked["template"], "tiles.comes-down-no-coins");
+    assert_eq!(asked["to"], json!([ana]));
+    assert_eq!(asked["params"]["name"], "Ana's bakery");
     assert_eq!(
-        sent[0],
-        messaging_client::request(
-            "tiles",
-            &messaging_client::MessageRequest::new(
-                "tiles.rental-expiring",
-                vec![ana],
-                params.as_object().unwrap().clone()
-            )
-            .correlation(ana_rental)
-        )
+        asked["params"]["coins_url"],
+        "https://baldosa.app/tiles/coins"
     );
 
     // A period no longer than the lead gets none, and ended or cancelled rentals none either.
@@ -1408,7 +1597,7 @@ async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPo
     short.limits.rentals.expiry_reminder_secs = 40 * 86_400;
     let mut tx = pool.begin().await.unwrap();
     assert!(
-        rentals::remind(&mut tx, &short, now())
+        rentals::remind(&mut tx, &short, &StoreClient::new(&short), now())
             .await
             .unwrap()
             .is_empty()

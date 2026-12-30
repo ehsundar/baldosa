@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "s.for_client(&Capabilities::baseline())"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "sign_in",
   "route": "/sign-in",
   "title": "Sign in",
@@ -34,6 +34,26 @@ expression: "s.for_client(&Capabilities::baseline())"
       "type": "banner",
       "tone": "warning",
       "text": "Update the app to sign in."
+    },
+    {
+      "type": "rich_text",
+      "spans": [
+        {
+          "text": "By signing in you agree to the "
+        },
+        {
+          "text": "rules and privacy page",
+          "link": {
+            "type": "navigate",
+            "route": "/pages/help/rules"
+          }
+        },
+        {
+          "text": "."
+        }
+      ],
+      "style": "body",
+      "tone": "default"
     }
   ]
 }

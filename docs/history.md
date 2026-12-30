@@ -6,6 +6,15 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## The new look, slice 4: help and emails — 2026-12-30 (v0.1.33)
+
+People sign in with a link by email as well as with Google ([ADR-0069](adr/0069-sign-in-by-email.md)), change their name and delete their account, which every app then forgets
+([ADR-0070](adr/0070-deleting-an-account.md)). "Write to us" works for everybody and is answered in the admin ([ADR-0067](adr/0067-write-to-us-and-messages-to-an-address.md)). Anyone can report a picture; its owner reads
+why it was taken down, and its days wait ([ADR-0068](adr/0068-anyone-can-report-and-owners-are-told-why.md)). Help, rules and privacy, emails in the wall's look, and a link to a tile shows its picture in
+messages ([ADR-0071](adr/0071-link-previews-from-the-server.md)). Walked in a browser at phone and desktop size, from both sides. That found what the tests had not: messaging refused the sign-in emails,
+and an admin had no way to put a picture back once its report was closed. The review found that signing in by email gave an admin's rights, and that
+an admin page showed the codes; both are closed. Not tried: real phones, real mail programs, whether the emails arrive.
+
 ## The new look, slice 3: your tiles and coins — 2026-12-30 (v0.1.32)
 
 *My tiles* shows each picture with its days as light, and a tile that ends soon stands out. A tile can be lit for any number of days, and be taken down

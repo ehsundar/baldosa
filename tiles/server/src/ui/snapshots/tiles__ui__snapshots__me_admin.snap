@@ -1,12 +1,12 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(me::screen(&config(), &user(true)))"
+expression: "checked(me::screen(&config(), &user(true), None, true))"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "me",
   "route": "/me",
-  "title": "Your profile",
+  "title": "You",
   "presentation": "push",
   "refresh": {
     "keys": [
@@ -15,45 +15,31 @@ expression: "checked(me::screen(&config(), &user(true)))"
   },
   "body": [
     {
-      "type": "section",
-      "children": [
-        {
-          "type": "row",
-          "title": "Ana Pérez",
-          "subtitle": "ana@example.com",
-          "leading": {
-            "type": "avatar",
-            "name": "Ana Pérez",
-            "url": "https://lh3.googleusercontent.com/a/ana"
-          }
-        },
-        {
-          "type": "badge",
-          "text": "Admin",
-          "tone": "info"
-        }
-      ]
+      "type": "row",
+      "title": "Ana Pérez",
+      "subtitle": "ana@example.com",
+      "leading": {
+        "type": "avatar",
+        "name": "Ana Pérez",
+        "url": "https://lh3.googleusercontent.com/a/ana"
+      }
+    },
+    {
+      "type": "button",
+      "label": "Edit your name",
+      "style": "secondary",
+      "action": {
+        "type": "navigate",
+        "route": "/me/name"
+      },
+      "icon": "edit"
     },
     {
       "type": "section",
       "children": [
         {
           "type": "row",
-          "title": "My tiles",
-          "subtitle": "What you have put up",
-          "leading": {
-            "type": "icon",
-            "icon": "grid"
-          },
-          "action": {
-            "type": "navigate",
-            "route": "/me/tiles"
-          }
-        },
-        {
-          "type": "row",
           "title": "Coins",
-          "subtitle": "Yours, a code, and asking for more",
           "leading": {
             "type": "icon",
             "icon": "coin"
@@ -66,7 +52,6 @@ expression: "checked(me::screen(&config(), &user(true)))"
         {
           "type": "row",
           "title": "Messages",
-          "subtitle": "What we have written to you",
           "leading": {
             "type": "icon",
             "icon": "inbox"
@@ -78,8 +63,65 @@ expression: "checked(me::screen(&config(), &user(true)))"
         },
         {
           "type": "row",
+          "title": "Emails",
+          "leading": {
+            "type": "icon",
+            "icon": "mail"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/inbox/emails"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "children": [
+        {
+          "type": "row",
+          "title": "Help",
+          "leading": {
+            "type": "icon",
+            "icon": "info"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/pages/help"
+          }
+        },
+        {
+          "type": "row",
+          "title": "Write to us",
+          "leading": {
+            "type": "icon",
+            "icon": "edit"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/contact"
+          }
+        },
+        {
+          "type": "row",
+          "title": "Rules and privacy",
+          "leading": {
+            "type": "icon",
+            "icon": "lock"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/pages/help/rules"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "children": [
+        {
+          "type": "row",
           "title": "Admin",
-          "subtitle": "Users, wallet, reports, world and the audit log",
           "leading": {
             "type": "icon",
             "icon": "admin"
@@ -108,22 +150,19 @@ expression: "checked(me::screen(&config(), &user(true)))"
           }
         }
       ]
-    }
-  ],
-  "footer": [
+    },
     {
       "type": "button",
       "label": "Sign out",
-      "style": "secondary",
+      "style": "plain",
       "action": {
         "type": "sign_out"
-      },
-      "icon": "sign_out"
+      }
     },
     {
       "type": "button",
       "label": "Sign out everywhere",
-      "style": "destructive",
+      "style": "plain",
       "action": {
         "type": "call",
         "action_id": "session.revoke_all"

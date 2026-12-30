@@ -806,9 +806,17 @@ pub async fn message(pool: &PgPool, id: Uuid) -> Result<Option<Screen>, Error> {
         );
     }
     let deliveries: Vec<Row> = m.deliveries.iter().map(delivery_row).collect();
+    let private = m.headers.get(crate::message::PRIVATE) == Some(&true.into());
+    let payload = if private {
+        text("Private: it holds something that only its receiver may read.")
+            .tone(TextTone::Secondary)
+            .into()
+    } else {
+        mono(pretty(&m.payload))
+    };
     let mut body: Vec<Component> = vec![
         key_value(kv).into(),
-        section("Payload", vec![mono(pretty(&m.payload))]).into(),
+        section("Payload", vec![payload]).into(),
     ];
     if m.headers.as_object().is_some_and(|h| !h.is_empty()) {
         body.push(section("Headers", vec![mono(pretty(&m.headers))]).into());

@@ -1,5 +1,5 @@
 //! `/admin/reports` (open reports, oldest first, paginated with `?after={id}`) and
-//! `/admin/reports/{id}`: read a report, hide or unhide the listing (`admin.listing.hide` /
+//! `/admin/reports/{id}`: read a report, take the picture off the wall ([`super::hide`]) or put it back (`admin.listing.hide` /
 //! `admin.listing.unhide`), or resolve it without action (`admin.report.resolve`).
 
 use bui::{Screen, build::*};
@@ -12,7 +12,10 @@ use crate::{
     ui::{RouteParams, UiCtx},
 };
 
-use super::{super::short_date, area_key, item_key, uuid_param};
+use super::{
+    super::{report::kind_label, short_date},
+    area_key, item_key, uuid_param,
+};
 
 /// Id of the paginated report list.
 pub const REPORT_LIST: &str = "reports";
@@ -44,14 +47,11 @@ pub fn build_list<'a>(
 }
 
 fn report_row(r: &Report) -> Row {
-    let mut reason: String = r.reason.chars().take(80).collect();
-    if r.reason.chars().count() > 80 {
-        reason.push('…');
-    }
     row(r.listing_title.clone())
         .icon(Icon::Flag)
         .subtitle(format!(
-            "{} · {} · {reason}",
+            "{} · {} · {}",
+            kind_label(&r.kind),
             short_date(r.created_at),
             r.reporter_name
         ))
@@ -65,7 +65,7 @@ pub fn list_screen(route: &str, rows: &[Report], next: Option<String>) -> Screen
         .empty(
             empty_state("No open reports")
                 .icon(Icon::Check)
-                .message("Reports from members appear here."),
+                .message("What people report appears here."),
         );
     if let Some(next) = next {
         l = l.next(next, 3);
@@ -93,6 +93,19 @@ pub fn build_detail<'a>(
 pub fn detail_screen(r: &Report) -> Screen {
     let hidden = r.listing_moderation == "hidden";
     let open = r.status == "open";
+    let mut people = ui![row("Owner")
+        .icon(Icon::User)
+        .subtitle(r.owner_name.clone())
+        .action(Action::navigate(format!("/admin/users/{}", r.owner_id)))];
+    if let Some(reporter) = r.reporter_id {
+        people.push(
+            row("Reporter")
+                .icon(Icon::User)
+                .subtitle(r.reporter_name.clone())
+                .action(Action::navigate(format!("/admin/users/{reporter}")))
+                .into(),
+        );
+    }
     let mut body: Vec<Component> = vec![
         key_value([
             (
@@ -118,18 +131,16 @@ pub fn detail_screen(r: &Report) -> Screen {
             ),
         ])
         .into(),
-        section("Reason", ui![text(r.reason.clone())]).into(),
-        group(ui![
-            row("Owner")
-                .icon(Icon::User)
-                .subtitle(r.owner_name.clone())
-                .action(Action::navigate(format!("/admin/users/{}", r.owner_id))),
-            row("Reporter")
-                .icon(Icon::User)
-                .subtitle(r.reporter_name.clone())
-                .action(Action::navigate(format!("/admin/users/{}", r.reporter_id))),
-        ])
+        section(
+            kind_label(&r.kind),
+            ui![text(if r.reason.is_empty() {
+                "They added nothing."
+            } else {
+                r.reason.as_str()
+            })],
+        )
         .into(),
+        group(people).into(),
     ];
     if !open {
         body.push(caption("This report is resolved.").into());
@@ -139,7 +150,7 @@ pub fn detail_screen(r: &Report) -> Screen {
     if hidden {
         footer.push(
             button(
-                "Unhide listing",
+                "Put it back on the wall",
                 Action::call("admin.listing.unhide").param("listing_id", listing),
             )
             .icon(Icon::Show)
@@ -148,26 +159,17 @@ pub fn detail_screen(r: &Report) -> Screen {
     } else {
         footer.push(
             button(
-                "Hide listing",
-                Action::call("admin.listing.hide").param("listing_id", listing),
+                "Take it off the wall",
+                Action::navigate(super::hide::route(r.listing_id)),
             )
             .destructive()
-            .icon(Icon::Hide)
-            .confirm(
-                confirm("Hide this listing?", "Hide", "Cancel")
-                    .message(
-                        "It leaves the wall at once and its open reports are resolved. You can \
-                         unhide it later.",
-                    )
-                    .destructive(),
-            )
             .into(),
         );
     }
     if open {
         footer.push(
             button(
-                "Resolve without action",
+                "It\u{2019}s fine, leave it up",
                 Action::call("admin.report.resolve").param("report_id", r.id.to_string()),
             )
             .icon(Icon::Check)

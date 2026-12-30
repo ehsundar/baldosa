@@ -1,10 +1,13 @@
-//! An email's HTML (one layout, `email.html`, inline styles, light and dark) and its plain-text part,
+//! An email's HTML (one layout, `email.html`, inline styles, one look) and its plain-text part,
 //! from the filled Markdown body. The Markdown rules are the CMS's: no raw HTML, links `https` (or
 //! `mailto:`) only, pictures `https` only; anything else stays text.
 
 use pulldown_cmark::{CowStr, Event, Options, Parser, Tag, TagEnd};
 
 use super::Site;
+
+/// The sender's address receives nothing, so no email may ask for a reply.
+const NO_REPLIES: &str = "This address can\u{2019}t receive email. To reach us, use";
 
 const LAYOUT: &str = include_str!("email.html");
 
@@ -35,7 +38,7 @@ const UNSUBSCRIBE_MARK: &str = "<!--unsubscribe-->";
 /// footer's link, a line of the text part, and the RFC 8058 one-click headers.
 pub fn with_unsubscribe(email: &mut super::Email, url: &str) {
     let link = format!(
-        " · <a href=\"{}\" style=\"color:#57606a;\">Unsubscribe</a>",
+        " · <a href=\"{}\" style=\"color:#5b6259;\">Unsubscribe</a>",
         escape_html(url)
     );
     email.html = email.html.replacen(UNSUBSCRIBE_MARK, &link, 1);
@@ -78,7 +81,7 @@ fn safe_events(markdown: &str) -> Vec<Event<'_>> {
                             }));
                             out.push(Event::Text(alt.into()));
                             out.push(Event::End(TagEnd::Image));
-                        } else {
+                        } else if !url.is_empty() {
                             out.push(Event::Text(alt.into()));
                         }
                     }
@@ -117,22 +120,22 @@ fn safe_events(markdown: &str) -> Vec<Event<'_>> {
 /// Inline styles on the tags pulldown-cmark writes (text is escaped, so these strings are only ever
 /// tags).
 fn styled(html: &str) -> String {
-    const FONT: &str = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
+    const SERIF: &str = "font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-weight:600;color:#0b1310;";
     let styles: [(&str, String); 14] = [
         ("<p>", "<p style=\"margin:0 0 16px 0;\">".into()),
-        ("<h1>", format!("<h1 style=\"{FONT}font-size:22px;line-height:1.3;margin:0 0 16px 0;\">")),
-        ("<h2>", format!("<h2 style=\"{FONT}font-size:18px;line-height:1.3;margin:24px 0 12px 0;\">")),
-        ("<h3>", format!("<h3 style=\"{FONT}font-size:16px;line-height:1.3;margin:20px 0 8px 0;\">")),
+        ("<h1>", format!("<h1 style=\"{SERIF}font-size:38px;line-height:1.05;letter-spacing:-0.01em;margin:0 0 20px 0;\">")),
+        ("<h2>", format!("<h2 style=\"{SERIF}font-size:26px;line-height:1.15;margin:24px 0 12px 0;\">")),
+        ("<h3>", format!("<h3 style=\"{SERIF}font-size:22px;line-height:1.2;margin:20px 0 8px 0;\">")),
         ("<h4>", "<h4 style=\"font-size:16px;margin:16px 0 8px 0;\">".into()),
         ("<ul>", "<ul style=\"margin:0 0 16px 0;padding-left:22px;\">".into()),
         ("<ol>", "<ol style=\"margin:0 0 16px 0;padding-left:22px;\">".into()),
         ("<li>", "<li style=\"margin:0 0 6px 0;\">".into()),
-        ("<blockquote>", "<blockquote style=\"margin:0 0 16px 0;padding:0 0 0 12px;border-left:3px solid #d0d7de;\">".into()),
-        ("<pre>", "<pre style=\"margin:0 0 16px 0;padding:12px;background:#f6f8fa;border-radius:6px;overflow:auto;font-size:14px;\">".into()),
+        ("<blockquote>", "<blockquote style=\"margin:0 0 16px 0;padding:18px 20px 2px 20px;border-radius:14px;background:#ece4d0;\">".into()),
+        ("<pre>", "<pre style=\"margin:0 0 16px 0;padding:12px;background:#ece4d0;border-radius:14px;overflow:auto;font-size:14px;\">".into()),
         ("<code>", "<code style=\"font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;\">".into()),
-        ("<hr />", "<hr style=\"border:0;border-top:1px solid #d0d7de;margin:20px 0;\" />".into()),
-        ("<a href=", "<a style=\"color:#0969da;\" href=".into()),
-        ("<img src=", "<img style=\"max-width:100%;height:auto;border-radius:6px;\" src=".into()),
+        ("<hr />", "<hr style=\"border:0;border-top:1px solid #ddd4bc;margin:20px 0;\" />".into()),
+        ("<a href=", "<a style=\"color:#0b1310;\" href=".into()),
+        ("<img src=", "<img style=\"width:220px;max-width:100%;height:auto;border-radius:20px;\" src=".into()),
     ];
     let mut out = html.to_owned();
     for (tag, with) in &styles {
@@ -159,17 +162,17 @@ pub fn html(
 ) -> String {
     let button = button.map_or_else(String::new, |(label, href)| {
         format!(
-            "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:8px 0 12px 0;\"><tr><td>\
-             <a class=\"button\" href=\"{}\" style=\"display:inline-block;background:#0969da;color:#ffffff;text-decoration:none;\
-             font-weight:600;padding:11px 20px;border-radius:8px;\">{}</a></td></tr></table>",
+            "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:20px 0 0 0;\"><tr><td>\
+             <a href=\"{}\" style=\"display:inline-block;background:#0b1310;color:#e3c47e;text-decoration:none;\
+             font-weight:600;padding:15px 24px;border-radius:14px;\">{}</a></td></tr></table>",
             escape_html(href),
             escape_html(label)
         )
     });
     let footer = format!(
-        "{} <a href=\"{}\" style=\"color:#57606a;\">{}</a>{UNSUBSCRIBE_MARK}",
+        "{}{UNSUBSCRIBE_MARK}<br>{NO_REPLIES} <a href=\"{}\" style=\"color:#5b6259;\">Help</a> on {}.",
         escape_html(footer),
-        escape_html(site.origin),
+        escape_html(site.help),
         escape_html(site.host)
     );
     // Each placeholder of the layout is replaced once; values are escaped (braces included), so none can
@@ -255,7 +258,10 @@ pub fn text(markdown: &str, button: Option<(&str, &str)>, footer: &str, site: Si
     if let Some((label, href)) = button {
         text.push_str(&format!("\n\n{label}: {href}"));
     }
-    text.push_str(&format!("\n\n-- \n{footer}\n{}\n", site.origin));
+    text.push_str(&format!(
+        "\n\n-- \n{footer}\n{NO_REPLIES} Help: {}\n",
+        site.help
+    ));
     text
 }
 
@@ -266,6 +272,7 @@ mod tests {
     const SITE: Site<'static> = Site {
         origin: "https://baldosa.app",
         host: "baldosa.app",
+        help: "https://baldosa.app/tiles/pages/help",
     };
 
     #[test]
@@ -296,7 +303,7 @@ mod tests {
         assert_eq!(
             t,
             "Title\n\nA link (https://baldosa.app/x) and bold.\n\n- one\n- two\n\n1. first\n2. second\n\nEnd.\
-             \n\nGo: https://baldosa.app/go\n\n-- \nWhy you get this.\nhttps://baldosa.app\n"
+             \n\nGo: https://baldosa.app/go\n\n-- \nWhy you get this.\nThis address can\u{2019}t receive email. To reach us, use Help: https://baldosa.app/tiles/pages/help\n"
         );
     }
 

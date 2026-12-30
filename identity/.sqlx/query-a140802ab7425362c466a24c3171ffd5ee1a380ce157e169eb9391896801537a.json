@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sign_in_events SET ip = NULL, user_agent = NULL, detail = NULL WHERE user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a140802ab7425362c466a24c3171ffd5ee1a380ce157e169eb9391896801537a"
+}

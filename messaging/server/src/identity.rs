@@ -27,6 +27,18 @@ pub struct Person {
 }
 
 impl Person {
+    /// Whoever reads `email`, who need not be anybody identity knows: active, and never signed in.
+    pub fn at(id: Uuid, email: &str) -> Self {
+        Self {
+            id,
+            email: email.to_owned(),
+            email_verified: false,
+            name: None,
+            status: "active".to_owned(),
+            first_sign_in_at: None,
+        }
+    }
+
     pub fn active(&self) -> bool {
         self.status == "active"
     }

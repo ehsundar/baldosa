@@ -34,9 +34,6 @@ client_ip_header = "cf-connecting-ip"
 [identity.database]
 url = "postgres://identity@localhost/baldosa?host=/var/run/postgresql"
 
-[identity.apps.tiles]
-sign_in_methods = ["google"]
-
 # --- tiles (Baldosa): 8080 public (/tiles/api), 8090 internal ----------------------------------------
 [tiles]
 dev_auth = false
@@ -95,6 +92,7 @@ internal_url = "http://127.0.0.1:8090/internal/store"
 [messaging.server]
 bind = "127.0.0.1:8088"
 internal_bind = "127.0.0.1:8089"
+trust_cf_connecting_ip = true
 
 [messaging.identity]
 internal_url = "http://127.0.0.1:8082"

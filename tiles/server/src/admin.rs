@@ -3,16 +3,22 @@
 //! the same transaction as the change.
 
 use serde_json::json;
-use sqlx::PgPool;
-use tiles_core::grid::{Edge, WorldBounds};
+use sqlx::{PgConnection, PgPool};
+use tiles_core::{
+    grid::{Edge, WorldBounds},
+    rentals::DAY_SECS,
+};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
     coins::Actor,
+    config::Config,
+    mail,
     outbox::{self, Queued},
     publisher::Queue,
     repo::{
-        audit, listings, members, reports,
+        audit, listings, members, rentals, reports,
         world::{self, WorldError},
     },
 };
@@ -73,25 +79,27 @@ pub struct Moderated {
 }
 
 /// Hides a listing (`admin.listing.hide`, `baldosa tiles admin listing hide`): it leaves the wall and its
-/// objects are removed (`outbox::listing_hidden`); open reports on it are resolved. Audited.
+/// objects are removed (`outbox::listing_hidden`); open reports on it are resolved, its
+/// tile's days wait, and its owner reads `reason`. Audited.
 pub async fn hide_listing(
     db: &PgPool,
-    limits: &bus::Limits,
+    config: &Config,
     actor: Actor,
     listing: Uuid,
+    reason: &str,
 ) -> Result<Moderated, ModerationError> {
-    set_visible(db, limits, actor, listing, false).await
+    set_visible(db, config, actor, listing, Some(reason)).await
 }
 
 /// Unhides a listing (`admin.listing.unhide`): it returns under a new revision
 /// (`outbox::listing_unhidden`). Audited.
 pub async fn unhide_listing(
     db: &PgPool,
-    limits: &bus::Limits,
+    config: &Config,
     actor: Actor,
     listing: Uuid,
 ) -> Result<Moderated, ModerationError> {
-    set_visible(db, limits, actor, listing, true).await
+    set_visible(db, config, actor, listing, None).await
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -106,21 +114,24 @@ pub enum ModerationError {
 
 async fn set_visible(
     db: &PgPool,
-    limits: &bus::Limits,
+    config: &Config,
     actor: Actor,
     listing: Uuid,
-    visible: bool,
+    reason: Option<&str>,
 ) -> Result<Moderated, ModerationError> {
+    let limits = &config.limits.bus;
+    let visible = reason.is_none();
     let mut tx = db.begin().await?;
     let l = listings::lock(&mut tx, listing)
         .await?
         .ok_or(ModerationError::NoSuchListing)?;
-    if !listings::set_moderation(&mut *tx, listing, visible).await? {
+    if !listings::set_moderation(&mut *tx, listing, visible, reason).await? {
         return Ok(Moderated {
             owner: Some(l.owner_id),
             ..Moderated::default()
         });
     }
+    tell_owner(&mut tx, config, &l, reason).await?;
     let (queued, resolved_reports) = if visible {
         (
             outbox::listing_unhidden(&Queue::new(limits), &mut tx, listing).await?,
@@ -156,6 +167,7 @@ async fn set_visible(
             "title": l.title,
             "owner_id": l.owner_id,
             "resolved_reports": resolved_reports,
+            "reason": reason,
             "via": via(actor),
         }),
     )
@@ -167,6 +179,45 @@ async fn set_visible(
         owner: Some(l.owner_id),
         queued,
     })
+}
+
+/// A picture on the wall was taken off it (`reason`), or is back: its tile's days wait meanwhile, and its owner
+/// is told.
+async fn tell_owner(
+    conn: &mut PgConnection,
+    config: &Config,
+    l: &listings::Listing,
+    reason: Option<&str>,
+) -> Result<(), ModerationError> {
+    let now = OffsetDateTime::now_utc();
+    let Some(live) = rentals::lock_live_of_listing(&mut *conn, l.id).await? else {
+        return Ok(());
+    };
+    if live.end <= now {
+        return Ok(());
+    }
+    let tile = mail::Tile {
+        x: live.x,
+        y: live.y,
+        name: Some(&l.title),
+        picture: listings::picture(&mut *conn, l.id).await?,
+    };
+    let message = match reason {
+        Some(reason) => {
+            let most = i64::from(config.limits.rentals.pause_max_days) * DAY_SECS;
+            rentals::pause(&mut *conn, l.id, most).await?;
+            mail::picture_hidden(config, l.owner_id, l.id, tile, reason)
+        }
+        None => {
+            rentals::resume(&mut *conn, live.id).await?;
+            let Some(r) = rentals::get(&mut *conn, live.id).await? else {
+                return Ok(());
+            };
+            mail::picture_back(config, l.owner_id, l.id, tile, r.end, now)
+        }
+    };
+    crate::events::send(conn, &config.limits.bus, message).await?;
+    Ok(())
 }
 
 /// Resolves a report without hiding anything (`admin.report.resolve`); `false` when it already was.

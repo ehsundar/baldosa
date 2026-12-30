@@ -23,6 +23,22 @@ pub struct Rental {
     pub status: String,
     /// Coins paid so far (0 for a rental bought with a tile pass and only extended with passes).
     pub price_paid: i64,
+    /// Since when its days wait, because its picture was taken off the wall ([`pause`]).
+    pub paused_at: Option<OffsetDateTime>,
+    /// How much of that is in `end` already.
+    pub pause_secs: Option<i64>,
+}
+
+impl Rental {
+    /// When its days would be over if its picture were back on the wall `now`: what people are told. While a pause
+    /// runs, `end` is later than that ([`pause`]).
+    pub fn light_end(&self, now: OffsetDateTime) -> OffsetDateTime {
+        let (Some(at), Some(secs)) = (self.paused_at, self.pause_secs) else {
+            return self.end;
+        };
+        let unused = secs.saturating_sub((now - at).whole_seconds()).max(0);
+        self.end - time::Duration::seconds(unused)
+    }
 }
 
 /// A rental to insert.
@@ -71,7 +87,7 @@ pub async fn lock(conn: &mut PgConnection, id: Uuid) -> Result<Option<Rental>, s
     sqlx::query_as!(
         Rental,
         r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
-                  upper(blocking_period) AS "blocked_until!", status, price_paid
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, paused_at, pause_secs
            FROM rentals WHERE id = $1 FOR UPDATE"#,
         id
     )
@@ -83,7 +99,7 @@ pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Rental>, sq
     sqlx::query_as!(
         Rental,
         r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
-                  upper(blocking_period) AS "blocked_until!", status, price_paid
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, paused_at, pause_secs
            FROM rentals WHERE id = $1"#,
         id
     )
@@ -101,7 +117,7 @@ pub async fn blocking(
     sqlx::query_as!(
         Rental,
         r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
-                  upper(blocking_period) AS "blocked_until!", status, price_paid
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, paused_at, pause_secs
            FROM rentals
            WHERE x = $1 AND y = $2 AND status <> 'cancelled' AND upper(blocking_period) > $3
            ORDER BY upper(blocking_period) DESC LIMIT 1"#,
@@ -191,7 +207,7 @@ pub async fn lock_live_of_listing(
     sqlx::query_as!(
         Rental,
         r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
-                  upper(blocking_period) AS "blocked_until!", status, price_paid
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, paused_at, pause_secs
            FROM rentals WHERE listing_id = $1 AND status IN ('active', 'grace') FOR UPDATE"#,
         listing
     )
@@ -199,16 +215,57 @@ pub async fn lock_live_of_listing(
     .await
 }
 
-/// Shows `listing` (or nothing) on the rental.
+/// Shows `listing` (or nothing) on the rental. Its days go on, if they waited for the picture before.
 pub async fn set_listing(
-    db: impl PgExecutor<'_>,
+    conn: &mut PgConnection,
     rental: Uuid,
     listing: Option<Uuid>,
 ) -> Result<(), sqlx::Error> {
+    resume(&mut *conn, rental).await?;
     sqlx::query!(
         "UPDATE rentals SET listing_id = $2, updated_at = now() WHERE id = $1",
         rental,
         listing
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Lets the days of the lit rental showing `listing` wait, for at most `max_secs`: its end moves on by that
+/// much now, and [`resume`] takes back what was not needed. Returns the rental, if one was lit.
+pub async fn pause(
+    db: impl PgExecutor<'_>,
+    listing: Uuid,
+    max_secs: i64,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "UPDATE rentals
+            SET paused_at = now(), pause_secs = $2, updated_at = now(),
+                period = tstzrange(lower(period), upper(period) + make_interval(secs => $2::bigint)),
+                blocking_period = tstzrange(lower(period),
+                                            upper(blocking_period) + make_interval(secs => $2::bigint))
+          WHERE listing_id = $1 AND status = 'active' AND upper(period) > now() AND paused_at IS NULL
+      RETURNING id",
+        listing,
+        max_secs
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// Ends the pause of a rental, if it has one: it keeps exactly the days it had left.
+pub async fn resume(db: impl PgExecutor<'_>, rental: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE rentals r
+            SET paused_at = NULL, pause_secs = NULL, updated_at = now(),
+                period = tstzrange(lower(period), upper(period) - u.unused),
+                blocking_period = tstzrange(lower(period), upper(blocking_period) - u.unused)
+           FROM (SELECT id, make_interval(secs => greatest(0, pause_secs
+                            - extract(epoch FROM now() - paused_at))::double precision) AS unused
+                   FROM rentals WHERE id = $1 AND paused_at IS NOT NULL) u
+          WHERE r.id = u.id",
+        rental
     )
     .execute(db)
     .await?;
@@ -264,7 +321,7 @@ pub async fn lit(db: impl PgExecutor<'_>, samples: Uuid) -> Result<Vec<Rental>, 
     sqlx::query_as!(
         Rental,
         r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
-                  upper(blocking_period) AS "blocked_until!", status, price_paid
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, paused_at, pause_secs
              FROM rentals
             WHERE status = 'active' AND period @> now() AND renter_id <> $1
             ORDER BY lower(period), id"#,
@@ -300,7 +357,7 @@ pub async fn lock_skip_locked(
     sqlx::query_as!(
         Rental,
         r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
-                  upper(blocking_period) AS "blocked_until!", status, price_paid
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, paused_at, pause_secs
            FROM rentals WHERE id = $1 FOR UPDATE SKIP LOCKED"#,
         id
     )
@@ -394,6 +451,8 @@ pub struct MyTile {
     pub tile_image_id: Option<Uuid>,
     /// The tile colour: the owner's override, else the tile picture's accent.
     pub accent: Option<String>,
+    /// Its picture was taken off the wall and its days wait.
+    pub paused: bool,
 }
 
 /// `user`'s live rentals (`active` or `grace`, blocking period not over at `now`), ending soonest
@@ -409,7 +468,8 @@ pub async fn live_of(
                   upper(r.blocking_period) AS "blocked_until!", r.listing_id,
                   l.title AS "title?",
                   i.id AS "tile_image_id?",
-                  COALESCE(l.accent_color, i.accent_color) AS "accent?"
+                  COALESCE(l.accent_color, i.accent_color) AS "accent?",
+                  r.paused_at IS NOT NULL AS "paused!"
            FROM rentals r
            LEFT JOIN listings l ON l.id = r.listing_id
            LEFT JOIN listing_images li ON li.listing_id = l.id AND li.position = 0
@@ -432,8 +492,9 @@ pub struct Reminder {
     pub x: i32,
     pub y: i32,
     pub ends_at: OffsetDateTime,
-    /// The title of the ad shown on the tile, if any.
+    /// The name of the picture on the tile, and the picture, if any.
     pub ad_title: Option<String>,
+    pub image_id: Option<Uuid>,
 }
 
 /// Marks up to `limit` `active` rentals whose paid period ends within `lead_secs` of `now` (and lasts
@@ -451,6 +512,7 @@ pub async fn remind(
         r#"WITH due AS (
                SELECT id FROM rentals
                 WHERE status = 'active'
+                  AND (paused_at IS NULL OR paused_at + make_interval(secs => pause_secs::double precision) <= $1)
                   AND upper(period) > $1
                   AND upper(period) <= $1 + make_interval(secs => $2)
                   AND upper(period) - lower(period) > make_interval(secs => $2)
@@ -463,10 +525,27 @@ pub async fn remind(
              FROM due
             WHERE r.id = due.id
         RETURNING r.id, r.renter_id, r.x, r.y, upper(r.period) AS "ends_at!",
-                  (SELECT l.title FROM listings l WHERE l.id = r.listing_id) AS ad_title"#,
+                  (SELECT l.title FROM listings l WHERE l.id = r.listing_id) AS ad_title,
+                  (SELECT i.id FROM listing_images li JOIN images i ON i.id = li.image_id AND i.status = 'ready'
+                    WHERE li.listing_id = r.listing_id AND li.position = 0) AS image_id"#,
         now,
         lead_secs as f64,
         limit
+    )
+    .fetch_all(conn)
+    .await
+}
+
+/// The live rentals of a person, locked in the order of their ids.
+pub async fn lock_live_of(
+    conn: &mut PgConnection,
+    renter: Uuid,
+) -> Result<Vec<Swept>, sqlx::Error> {
+    sqlx::query_as!(
+        Swept,
+        "SELECT id, renter_id, x, y, listing_id FROM rentals
+          WHERE renter_id = $1 AND status IN ('active', 'grace') ORDER BY id FOR UPDATE",
+        renter
     )
     .fetch_all(conn)
     .await

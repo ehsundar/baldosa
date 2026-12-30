@@ -907,3 +907,75 @@ async fn editors_upload_pictures_for_pages(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
+
+/// ADR-0070: what a deleted account owned goes, its pictures at the next clean-up; other people's stays.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_deleted_account_takes_its_documents_with_it(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    let state = AppState::new(config(), pool.clone()).unwrap();
+    let bus = cms::jobs::build(
+        pool.clone(),
+        state.config.clone(),
+        state.templates.clone(),
+        state.buckets.clone(),
+    )
+    .await
+    .unwrap();
+    let (ana, ben) = (Uuid::now_v7(), Uuid::now_v7());
+    for owner in [ana, ben] {
+        let upload = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO documents (id, template, space, owner_id, data) VALUES ($1, 'tiles.ad', 'tiles', $2, '{}')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO uploads (id, owner_id, content_type, declared_bytes, expires_at) VALUES ($1, $2, 'image/png', 10, now())",
+        )
+        .bind(upload)
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO images (id, owner_id, upload_id) VALUES ($1, $2, $3)")
+            .bind(Uuid::now_v7())
+            .bind(owner)
+            .bind(upload)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let mut c = pool.acquire().await.unwrap();
+    bus::Publisher::new("identity", config().limits.bus)
+        .publish(
+            &mut c,
+            bus::Message::new("identity.user.erased", json!({ "user_id": ana }))
+                .key(ana.to_string()),
+        )
+        .await
+        .unwrap();
+    drop(c);
+    bus.drain().await.unwrap();
+    let owners: Vec<Uuid> = sqlx::query_scalar("SELECT owner_id FROM documents")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(owners, [ben]);
+    let told: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM bus.messages WHERE topic = 'cms.document.deleted'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(told, 1);
+    let due: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT owner_id FROM images WHERE created_at < now() - interval '1 year'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(due, [ana]);
+}

@@ -294,7 +294,7 @@ props: AudioProps
 /**
  * Sign-in providers the `sign_in` island may show.
  */
-export type SignInProvider = "google"
+export type SignInProvider = ("google" | "email")
 /**
  * How an `editor` sits on the screen.
  */
@@ -422,6 +422,10 @@ wrap?: boolean
  */
 export interface Section {
 children?: Component[]
+/**
+ * Only the title shows until somebody opens it; it needs a title. BUI 1.8: older clients show it open.
+ */
+folded?: boolean
 /**
  * Small explanatory text under the section.
  */
@@ -814,9 +818,18 @@ value: string
  */
 export interface Toggle {
 disabled?: boolean
+/**
+ * What it is about, in small under the label. BUI 1.8: older clients leave it out.
+ */
+help?: (string | null)
 id?: (string | null)
 label: string
 name: string
+/**
+ * Run when somebody switches it: a `submit`, which sends the form with the new value. BUI 1.8: for older
+ * clients the form keeps a button.
+ */
+on_change?: (Action | null)
 value?: boolean
 }
 /**

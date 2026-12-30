@@ -1,0 +1,45 @@
+# The link and the code that sign somebody in (ADR-0069), to an address they typed. Asked for by identity.
+id = "identity.sign-in-link"
+name = "A sign-in link"
+category = "transactional"
+channels = ["email"]
+senders = ["identity"]
+link = "{{link}}"
+to_address = true
+why = "You didn’t ask for this? Ignore it and nothing happens."
+
+# The app they sign in to.
+[[params]]
+name = "app"
+type = "text"
+max_len = 40
+
+# "Welcome back", or "Welcome to Baldosa".
+[[params]]
+name = "greeting"
+type = "text"
+max_len = 60
+
+# It only works in the browser that asked for it.
+[[params]]
+name = "link"
+type = "url"
+
+# Six digits, in two halves.
+[[params]]
+name = "code"
+type = "text"
+max_len = 10
+
+# How long both work, e.g. "15 minutes".
+[[params]]
+name = "lasts"
+type = "text"
+max_len = 20
+
+[sample]
+app = "Baldosa"
+greeting = "Welcome back"
+link = "https://baldosa.app/auth/email/open?t=x7Zk"
+code = "482 913"
+lasts = "15 minutes"

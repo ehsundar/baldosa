@@ -71,7 +71,7 @@
       "type": "button"
     }
   ],
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "component.button",
   "presentation": "push",
   "route": "/dev/gallery/component.button",

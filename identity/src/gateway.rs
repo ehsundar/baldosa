@@ -261,7 +261,7 @@ async fn session_for(
     let session = match state.cache.get(sid) {
         Some(s) => Some(s),
         None => {
-            let s = repo::live_session_by_id(&state.db, sid).await?;
+            let s = repo::live_session_by_id(&state.db, sid, &state.config.default_roles).await?;
             if let Some(s) = &s {
                 state.cache.put(s.clone());
             }

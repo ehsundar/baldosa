@@ -30,6 +30,8 @@ pub struct Site<'a> {
     pub origin: &'a str,
     /// `baldosa.app`: links there are our own.
     pub host: &'a str,
+    /// Where the footer's Help link goes (`[contact] help_path`).
+    pub help: &'a str,
 }
 
 /// What the inbox keeps.
@@ -68,18 +70,12 @@ pub struct Rendered {
 /// fragment holds it (messaging/docs/messaging.md §3.1).
 pub fn footer_sentence(category: Category) -> &'static str {
     match category {
-        Category::Transactional => {
-            "You're receiving this email because of something you did on baldosa.app."
-        }
-        Category::Service => {
-            "You're receiving this email because you have an account on baldosa.app."
-        }
+        Category::Transactional => "You get this because of something you did on baldosa.app.",
+        Category::Service => "You get this because you have an account on baldosa.app.",
         Category::Invitation => {
-            "You're receiving this email because someone invited you to baldosa.app. You won't get more than a few."
+            "You get this because someone invited you to baldosa.app. You won\u{2019}t get more than a few."
         }
-        Category::Marketing => {
-            "You're receiving this email because you asked for news from baldosa.app."
-        }
+        Category::Marketing => "You get this because you asked for news from baldosa.app.",
     }
 }
 
@@ -93,6 +89,18 @@ pub fn escape_markdown(s: &str) -> String {
         out.push(c);
     }
     out
+}
+
+/// [`escape_markdown`] for text of several lines: each break is a hard one, and an empty line does not end
+/// the paragraph, so a quote around it holds all of it.
+fn escape_lines(s: &str) -> String {
+    let lines: Vec<String> = s
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(escape_markdown)
+        .collect();
+    lines.join("\\\n")
 }
 
 /// One line: control characters (line breaks included) become spaces, so a subject cannot carry a
@@ -119,7 +127,7 @@ fn markdown(text: &str, values: &Values, names: &BTreeMap<Uuid, String>) -> Stri
     fill(text, |name, link_target| match values.get(name) {
         Some(ParamValue::Url(u)) if link_target => u.clone(),
         Some(ParamValue::Url(_)) | None => String::new(),
-        Some(v) if !link_target => escape_markdown(&display(v, names)),
+        Some(v) if !link_target => escape_lines(&display(v, names)),
         Some(_) => String::new(),
     })
 }
@@ -153,7 +161,10 @@ pub fn render(
             .as_deref()
             .filter(|_| !button.is_empty())
             .map(|href| (button.as_str(), href));
-        let footer = footer_sentence(template.category);
+        let footer = template
+            .why
+            .as_deref()
+            .unwrap_or_else(|| footer_sentence(template.category));
         Email {
             html: email::html(&subject, &preheader, &body, button, footer, site),
             text: email::text(&body, button, footer, site),
@@ -186,6 +197,7 @@ mod tests {
     const SITE: Site<'static> = Site {
         origin: "https://baldosa.app",
         host: "baldosa.app",
+        help: "https://baldosa.app/tiles/pages/help",
     };
 
     fn templates() -> Templates {

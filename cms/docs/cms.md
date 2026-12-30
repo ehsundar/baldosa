@@ -57,7 +57,7 @@ flowchart LR
 - **Copy editors own.** Short help and policy text in app screens is a fragment too, embedded with
   `cms_copy("<name>", <fallback>)` (Baldosa's `ui::screens`, Tasks' `todos::screens`), which embeds
   `/pages/blocks/<name>` and falls back to the text as first written, so a CMS that cannot answer changes
-  nothing for readers. Baldosa: `sign-in-intro` (sign-in screen), `about-coins` (wallet, under the balance),
+  nothing for readers. Baldosa: `signing-in` (sign-in screen), `about-coins` (wallet, under the balance),
   `report-policy` (report form). Tasks: `quick-add-tip` (an empty project or Inbox). Labels, buttons,
   confirmations and text built from configuration stay in code. A new fragment needs its seed file
   (§5) and `platform run cms seed` in production, or an editor to create it, before readers see the CMS
@@ -158,7 +158,7 @@ left alone unless `--overwrite`. A seed file is TOML front matter between `+++` 
 `summary`) and a Markdown body in which ```` ```bui ```` fences (one component as JSON) and
 ```` ```fragment ```` fences (a path) become blocks of their own; `{{origin}}` is the public origin. It
 holds the site's home, about page and four posts, Baldosa's *What a listing gets you* and its two
-fragments plus the `sign-in-intro`, `about-coins` and `report-policy` copy, and Tasks' quick add help
+fragments plus the `signing-in`, `about-coins` and `report-policy` copy, and Tasks' quick add help
 and tip. In production: `platform run cms seed`.
 
 The same command creates the first wording of every message ([23](../../messaging/docs/messaging.md) §5): one
@@ -191,7 +191,7 @@ Every admin change of a page is published on the CMS's bus in the same transacti
 `cms.page.created`, `cms.page.updated` (details, block edits, a restored revision), `cms.page.published`,
 `cms.page.unpublished`, `cms.page.deleted`, keyed by the page id; adding someone to a restricted page is
 `cms.page.shared` (the person, the page's URL, who shared it), for Messaging to tell them later. The CMS
-subscribes to `identity.user.erased` (`cms.shares-forget-people`) to forget erased people's shares. Documents publish their own
+subscribes to `identity.user.erased` (`cms.shares-forget-people`) to forget erased people: their shares and documents go, and the clean-up takes their images (ADR-0070). Documents publish their own
 ([Templates and documents](content-templates.md) §8).
 
 ## 8. Open questions

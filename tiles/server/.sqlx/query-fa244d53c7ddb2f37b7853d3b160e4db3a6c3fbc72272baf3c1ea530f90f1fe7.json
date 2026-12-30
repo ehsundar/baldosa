@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reports SET reporter_id = NULL WHERE reporter_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fa244d53c7ddb2f37b7853d3b160e4db3a6c3fbc72272baf3c1ea530f90f1fe7"
+}

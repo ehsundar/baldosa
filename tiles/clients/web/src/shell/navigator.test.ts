@@ -11,6 +11,7 @@ import {
   screenSearch,
   urlForRoute,
   type WallPort,
+  withContext,
 } from './navigator';
 
 /** A History stand-in: `back()` moves the index and calls `onPop` like a `popstate` would. */
@@ -373,5 +374,14 @@ describe('Navigator', () => {
   it('opens the code screen for a link to a code', () => {
     expect(codeRoute('/code/SPRING30')).toBe('/coins/code?code=SPRING30');
     expect(codeRoute('/coins')).toBeNull();
+  });
+});
+
+describe('where a screen is opened from', () => {
+  it('is told to the screens that use it', () => {
+    expect(withContext('/contact', '/tile/3/-4', false)).toBe('/contact?about=%2Ftile%2F3%2F-4');
+    expect(withContext('/contact?about=/rent/1/2', '/me', false)).toBe('/contact?about=/rent/1/2');
+    expect(withContext('/me', '/@0,0', true)).toBe('/me?installed=1');
+    expect(withContext('/me', '/@0,0', false)).toBe('/me');
   });
 });

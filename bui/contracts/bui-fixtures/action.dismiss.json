@@ -9,7 +9,7 @@
       "type": "button"
     }
   ],
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "action.dismiss",
   "presentation": "push",
   "route": "/dev/gallery/action.dismiss",

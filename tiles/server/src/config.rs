@@ -64,6 +64,8 @@ pub struct Config {
 pub struct MessagingConfig {
     /// Where links in messages point (`https://baldosa.app/tiles`); `/@x,y` is appended.
     pub links_base_url: String,
+    /// Everyone with this role hears that somebody reported a picture.
+    pub alert_role: String,
 }
 
 impl MessagingConfig {
@@ -419,8 +421,10 @@ pub struct TextLimits {
     pub description_max: u32,
     pub link_url_max: u32,
     pub contact_max: u32,
+    pub name_max: u32,
     pub listings_per_user: u32,
     pub report_reason_max: u32,
+    pub hidden_reason_max: u32,
 }
 
 /// Limits §4: rentals.
@@ -434,6 +438,8 @@ pub struct RentalLimits {
     pub expiry_reminder_secs: u64,
     /// Rentals reminded per pass.
     pub reminders_per_pass: u32,
+    /// The most days a tile waits while its picture is off the wall because we took it down.
+    pub pause_max_days: u32,
     /// Days before a tile comes down from which its owner is warned in the app.
     pub warn_days: u32,
     /// How far from a tile that was taken meanwhile another one is offered, in tiles.
@@ -514,6 +520,8 @@ pub struct StoreLimits {
 pub struct RateLimits {
     pub upload_slots_per_user: RateLimit,
     pub ui_actions_per_user: RateLimit,
+    /// Of one address, signed in or not.
+    pub reports_per_address: RateLimit,
     pub screens_per_user: RateLimit,
 }
 
@@ -673,6 +681,7 @@ impl Config {
         for limit in [
             rate.upload_slots_per_user,
             rate.ui_actions_per_user,
+            rate.reports_per_address,
             rate.screens_per_user,
         ] {
             if limit.requests == 0 || limit.per_secs == 0 {

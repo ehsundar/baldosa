@@ -1,0 +1,17 @@
+# Sent by Baldosa for every report, to everyone with the role `[tiles.messaging] alert_role` (ADR-0068).
+# What was reported and why is read in the admin.
+id = "tiles.reported"
+name = "Somebody reported a picture"
+category = "transactional"
+channels = ["inbox", "email"]
+senders = ["tiles"]
+link = "{{report_url}}"
+why = "You get this because you look at what people report."
+
+# The report in the admin.
+[[params]]
+name = "report_url"
+type = "url"
+
+[sample]
+report_url = "https://baldosa.app/admin/tiles/reports/01930000-0000-7000-8000-000000000042"

@@ -99,7 +99,7 @@ describe('hanging a picture', () => {
     await before.putUp('Boat');
     expect(before.current.step).toEqual({ at: 'sign_in' });
     expect(post).not.toHaveBeenCalled();
-    await before.leave();
+    await before.leave('google');
     expect(signIn).toHaveBeenCalledOnce();
 
     // The page is a new one after signing in.
@@ -215,12 +215,12 @@ describe('hanging a picture', () => {
     await flow.restore();
     flow.carryOn();
     await flow.putUp('Boat');
-    await flow.leave();
+    await flow.leave('google');
     await flow.cameBack();
     expect(flow.current.draft?.leftAt).toBeNull();
     // Stopped on the way: a second tap leaves again.
-    await flow.leave();
-    await flow.leave();
+    await flow.leave('google');
+    await flow.leave('google');
     expect(signIn).toHaveBeenCalledTimes(3);
     flow.back();
     expect(flow.current).toMatchObject({ step: { at: 'place' }, draft: { leftAt: null } });

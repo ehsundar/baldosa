@@ -28,7 +28,7 @@ flowchart LR
 
 | Listener | Paths | Reached by |
 |---|---|---|
-| public `:8081` | `/auth/login`, `/auth/return`, `/auth/web.js`, `/auth/google/*`, `/auth/dev`, `/auth/logout`, `/auth/session`, `/auth/authorize`, `/auth/token`, `/auth/.well-known/*`, `/auth/healthz`, `/auth/readyz` | browsers and apps, through the gateway |
+| public `:8081` | `/auth/login`, `/auth/return`, `/auth/web.js`, `/auth/google/*`, `/auth/email*`, `/auth/dev`, `/auth/logout`, `/auth/session`, `/auth/authorize`, `/auth/token`, `/auth/.well-known/*`, `/auth/healthz`, `/auth/readyz` | browsers and apps, through the gateway |
 | internal `:8082` | `/verify`, `/internal/users/{id}`, `/internal/users/{id}/sign-out`, `/healthz` | the gateway and apps, on `127.0.0.1` only; never routed |
 
 ## 2. Data
@@ -38,9 +38,10 @@ Database `identity` (`identity/migrations/`), SQL only (ADR-0009):
 | Table | Holds |
 |---|---|
 | `users` | Platform user id (UUID v7), email (unique, case-insensitive), `email_verified`, name, picture, status (`active` / `suspended`); `origin` (`sign_in`, `invited`, `imported`), `created_by_app`, `created_by_user` and `first_sign_in_at` (NULL until the first sign-in) for people created before they sign in (§14) |
-| `identities` | `(provider, subject)` → user: `google` (the Google `sub`) or `dev` |
-| `sessions` | `kind` `browser` (the web) or `native`; `app_id` (the app signed in from, or the native app); SHA-256 of the refresh token and of the previous one (reuse detection); sliding `expires_at`; `revoked_at` |
-| `login_flows` | A sign-in in progress: app, the client's redirect, state and PKCE challenge; the provider's PKCE verifier and nonce. Keyed by the hashed flow token, which is also Google's `state` |
+| `identities` | `(provider, subject)` → user: `google` (the Google `sub`), `email` (the address, §4a) or `dev` |
+| `sessions` | `kind` `browser` (the web) or `native`; `app_id` (the app signed in from, or the native app); SHA-256 of the refresh token and of the previous one (reuse detection); sliding `expires_at`; `revoked_at`; `everyday`: it carries only `default_roles` (§4a) |
+| `login_flows` | A sign-in in progress: app, the client's redirect, state and PKCE challenge; the provider's PKCE verifier and nonce. Keyed by the hashed flow token, which is also Google's `state`. For an email sign-in also the address, the hashes of the link and the code, and the tries |
+| `email_sends` | Sign-in emails of the last day, by hashed address and by place, for the caps |
 | `auth_codes` | Single-use authorisation codes (hashed, 60 s) with the client's PKCE challenge |
 | `sign_in_events` | Audit trail: who, how, which app, from which address and user agent, and the outcome |
 
@@ -57,12 +58,13 @@ Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (ov
 |---|---|
 | `name` | Shown on the sign-in page ("Sign in to Baldosa") |
 | `path_prefix` | Browser sign-in may only return to same-origin paths under it (`/tiles`, `/tiles/@3,4`) |
-| `sign_in_methods` | Offered on the chooser, in order: `google`, and `dev` while `dev_auth` is on |
+| `sign_in_methods` | Offered on the chooser, in order: `google`, `email` while `email_sign_in` is on (§4a), and `dev` while `dev_auth` is on. A client that has its own buttons adds `method=` to `/auth/login` and skips the chooser |
 | `skip_chooser` | Go straight to the first available method; also implied when only one method is available |
 | `redirect_uris` | Native redirect URIs, exact match (`app.baldosa.tiles:/auth/callback`) |
 | `service_secret` | Bearer secret the app uses for `/internal/*`; empty means no internal access (Tasks); production refuses a short or `dev-` one |
 | `api` | The app's API through the gateway, for the admin site (§13); default `<path_prefix>/api` |
 | `create_people` | May create people before they sign in, `POST /internal/users` (§14); default false |
+| `manage_people` | May change people's names and delete accounts at their own wish (§9, [ADR-0070](../../docs/adr/0070-deleting-an-account.md)); default false, Baldosa has it |
 | `list_people` | May page through people's ids, `GET /internal/users`; default false |
 | `device_sessions` | May open sessions for people on its devices, `POST /internal/sessions` (§9); default false |
 | `device_permissions` | What the devices of such an app may do in this one, only at `/v1/device/…` of its API ([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)); default none |
@@ -109,6 +111,25 @@ sequenceDiagram
   session, for every app and tab.
 - `GET /auth/session` returns the signed-in platform user with their `roles` (or 401).
 - **A page load carries no sign-in:** a server page opened by the browser needs a signed link of its own.
+
+## 4a. A link by email
+
+[ADR-0069](../../docs/adr/0069-sign-in-by-email.md), `identity/src/email.rs`. The method `email` stands beside Google in every app but the admin site
+(`[apps.platform]`), and is switched off as a whole with `email_sign_in = false`. The session it gives is an **everyday** one: only those of the person's roles
+that are among `default_roles` count in it, so an admin who signs in by email is a member until they sign in with Google. Sessions opened with
+`POST /internal/sessions` are everyday ones as well.
+
+| Request | Does |
+|---|---|
+| `GET /auth/email?flow=` | "What's your email?" |
+| `POST /auth/email` | Sends the link and the code: `identity.messaging.request` for `identity.sign-in-link`, to the address, in the transaction that stores their hashes. The page then waits for the code |
+| `POST /auth/email/code` | The six digits, in the browser that asked |
+| `GET /auth/email/open?t=` | The link. Uses nothing up; a script goes on only where the PKCE state of this sign-in is kept, and elsewhere the page says where to open it |
+| `POST /auth/email/open` | From that script: the sign-in is done, and `/auth/return` follows as after Google |
+
+A newer email makes the older link and code void. The caps are `limits.email_*` and `limits.emails_per_*`. An address we refuse to mail (too many) is
+told to wait; whether an address has an account is never said. In development `[server] links_origin` stands in the link, because messaging takes https
+links on its own origin only: read the code in the admin's Outbox (`/admin/messaging/outbox`), or put `http://localhost:8000` in the link's place.
 
 ## 5. The gateway
 
@@ -182,6 +203,8 @@ Bearer `service_secret` of the calling app, on the internal listener only:
 | Method | Path | |
 |---|---|---|
 | `GET` | `/internal/users/{id}` | `{id, email, email_verified, name, picture, status, created_at, roles, origin, first_sign_in_at}` (`first_sign_in_at` RFC 3339 or `null`) |
+| `PATCH` | `/internal/users/{id}` | Apps with `manage_people`: `{name}`, the name the person chose. Google's does not overwrite it afterwards |
+| `DELETE` | `/internal/users/{id}` | Apps with `manage_people`: deletes the account at the person's wish (§14); `409` while they have a role besides `default_roles` |
 | `POST` | `/internal/users/{id}/sign-out` | Ends every session of the user (`{revoked}`) |
 | `POST` | `/internal/users` | Apps with `create_people`: `{email, name?, origin: "invited" \| "imported", on_behalf_of?}` → `201` (created) or `200` (existed) `{id, created, signed_in}`; `422` for a bad email, name, origin or inviter; `429` over `limits.people_created_per_app_per_day` (§14) |
 | `GET` | `/internal/users?role=&signed_in=&origin=&after=&limit=` | Apps with `list_people` (messaging, for campaigns): `{ids, next}`, active people in id order (`origin`: `sign_in`, `invited`, `imported`), at most `limits.internal_users_page`; ids only, never emails |
@@ -240,7 +263,7 @@ What each person can do ([ADR-0023](../../docs/adr/0023-permissions-per-action.m
 
 | Role | Permissions | Who |
 |---|---|---|
-| `member` (default) | the customer-facing actions: `tiles.session.revoke_all`, `.rental.create`, `.rental.renew`, `.rental.choose_ad`, `.rental.choose_tile`, `.rental.take_down`, `.rental.attach_ad`, `.coins.redeem` and `.coins.ask` (answered by the store, ADR-0066), `.listing.report`, `.media.upload` and `.content.document.*` (ads and uploads, answered by the CMS, ADR-0029); `todos.todos.*`, `todos.content.document.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem`; `mosaic.devices.*`, `mosaic.store.*` | everyone who signs in |
+| `member` (default) | the customer-facing actions: `tiles.session.revoke_all`, `.rental.create`, `.rental.renew`, `.rental.choose_ad`, `.rental.choose_tile`, `.rental.take_down`, `.rental.attach_ad`, `.coins.redeem` and `.coins.ask` (answered by the store, ADR-0066), `.account.rename` and `.account.delete`, `.contact.send` (answered by messaging, ADR-0067), `.listing.report`, `.media.upload` and `.content.document.*` (ads and uploads, answered by the CMS, ADR-0029); `todos.todos.*`, `todos.content.document.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem`; `mosaic.devices.*`, `mosaic.store.*` | everyone who signs in |
 | `admin` | `*` | the owner |
 | `cms.editor` | `cms.admin.*` | people who edit content |
 | `tiles.admin` | `tiles.admin.*` | Baldosa's moderators |
@@ -323,6 +346,8 @@ user ids only, so someone who has never signed in must exist first.
 - **Erasing.** People who never signed in can be erased (admin **Erase**, `baldosa identity admin erase`) and are erased
   automatically `people.never_signed_in_erase_days` after they were created (a bus schedule every
   `people.erase_interval_secs`; 0 turns it off). People who signed in are never erased this way.
+- **Deleting one's own account** ([ADR-0070](../../docs/adr/0070-deleting-an-account.md)). `DELETE /internal/users/{id}` deletes the person with their identities and
+  sessions and publishes the same `identity.user.erased`. Not for somebody with a role that was given to them.
 - **Events.** Identity publishes on the one bus (schema `bus`, ADR-0034), in the transaction of each
   change, keyed by the user id so one person's events stay in order:
 
@@ -330,7 +355,7 @@ user ids only, so someone who has never signed in must exist first.
   |---|---|
   | `identity.user.created` | `{user_id, origin, created_by_app, created_by_user, signed_in}` (also for people who simply signed in) |
   | `identity.user.first_sign_in` | `{user_id, origin}` (people created before they signed in) |
-  | `identity.user.updated` | `{user_id}`: a sign-in changed their email, name or picture |
+  | `identity.user.updated` | `{user_id}`: a sign-in changed their email, name or picture, or they changed their name |
   | `identity.user.suspended` · `identity.user.restored` | `{user_id}` (admin site or CLI) |
   | `identity.user.erased` | `{user_id}`: forget this id |
 
@@ -338,6 +363,10 @@ user ids only, so someone who has never signed in must exist first.
   they are after the change ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)), so an app can keep
   a cache of the people it shows from the events alone (`kit::people`).
 
+- **Who forgets what** on `identity.user.erased`: `tiles` takes the tiles down and deletes pictures, listings and the member; `cms` documents, images
+  and shares; `todos` everything of theirs; `messaging` messages, preferences and what they wrote; `mosaic` their devices' pairing; `store` the profile
+  and requests for coins, while the ledger keeps its rows under the id; `stats` puts another id in
+  place of theirs. Identity itself keeps what admins did, with "deleted account" for the address. An app that starts to keep something about people subscribes too.
 - **Subscribers.** Other apps subscribe to `identity.user.*` on the bus themselves; identity knows nothing
   of them. Baldosa, the CMS and the store keep their `people` caches with it (`<app>.people`, ADR-0037).
   Messaging is the first (`messaging.people-sync`), with `[apps.messaging]` here for its calls to

@@ -106,6 +106,7 @@ Signing in and out happens at the platform identity service (`/auth/login`, `/au
 | Method | Path | Description |
 |---|---|---|
 | GET | `/v1/auth/session` | `{user}` when signed in, else `401` |
+| GET | `/v1/preview/@{x},{y}` | A page with only a head, for programs that preview links in messages; the gateway sends them here from `/tiles/@x,y` by their User-Agent ([ADR-0071](../../docs/adr/0071-link-previews-from-the-server.md)) |
 | GET | `/v1/me` | The numbers over the wall for a member: `{coins, tiles_need_you}`. `coins` is `null` while the wallet cannot be read; `tiles_need_you` says that one comes down within `limits.rentals.warn_days`, or is held for them |
 
 ```json
@@ -152,21 +153,24 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 
 | Route | Screen | Auth |
 |---|---|---|
-| `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Extend, Edit, Report, admin Hide); the web app offers a free tile itself, once the tile's chunk is there | public |
+| `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Keep it up longer, Edit, Report, for an admin "Take it off the wall"). For a picture that was taken off the wall: why, and what its owner can do; for an admin the way back; the web app offers a free tile itself, once the tile's chunk is there | public |
 | `/rent/{x}/{y}` | Rent flow (and renewal of one's own tile): durations, prices, balance. For someone who never had a tile: "Add your picture" ([Coins §6.2](coins-and-rentals.md#62-the-first-tile)) | member |
 | `/rent/{x}/{y}/with/{listing_id}` | What a first tile costs, and "Light it" (`?from_x&from_y`: moved here from a tile that was taken); for later tiles the rent screen with that ad chosen | member |
 | `/up/{x}/{y}` | "You're on the wall", for the tile's owner: share it, add a link | member |
 | `/content/…` | An ad's sheet, editor, list and picker: CMS screens through the gateway's `cms_content` mount (`/content/documents/{id}`, `…/edit`, `/content/new/tiles.ad`, `/content/mine/tiles.ad`, `/content/pick/tiles.ad?then=rental.attach_ad&rental_id=…`), [Content templates §6](../../cms/docs/content-templates.md#6-mounts) | per template |
-| `/report/{listing_id}` | Report a listing (reason form, `listing.report`) | member |
+| `/report/{listing_id}` | Report a picture (what is wrong, words if they like; `listing.report`) | public |
 | `/wallet` | The platform wallet's balance, your passes ("Buy passes" for web clients while `store.offer_passes`), and a link to `/store/wallet` for history and vouchers (web clients) | member |
-| `/me` | Profile, platform account, sign out (here or everywhere); links to "My tiles" and the wallet | member |
+| `/me` | "You": name, coins, messages, emails, Help, "Write to us", rules, sign out (here or everywhere). `?installed=1` leaves out "Put Baldosa on your home screen" | member |
+| `/me/name`, `/me/delete` | Change one's name; delete the account, with what goes ([ADR-0070](../../docs/adr/0070-deleting-an-account.md)) | member |
+| `/contact?about=` | "Write to us", answered by messaging ([Messaging §8a](../../messaging/docs/messaging.md#8a-write-to-us)) | public |
 | `/me/tiles` | My tiles: live rentals (with grace warnings) and archived listings | member |
 | `/sign-in?then={route}` | Sign-in prompt (with `sign_in` island); after success navigates to `then` (an in-app route), else dismisses | public |
 | `/admin` | Admin home | admin |
 | `/admin/users?q=`, `/admin/users/{id}` | Users (search by email or name), details, grant coins, suspend / reactivate, history | admin |
 | `/admin/wallet` | Which ledger pays, holds by state, rentals whose coins could not be collected (resolve) | admin |
 | `/admin/world` | Bounds, grow world (preview, then confirm) | admin |
-| `/admin/reports?after={id}`, `/admin/reports/{id}` | Open reports (oldest first), report details: hide / unhide the listing, resolve | admin |
+| `/admin/reports?after={id}`, `/admin/reports/{id}` | Open reports (oldest first), report details: take the picture off the wall or put it back, or "It's fine" | admin |
+| `/admin/listings/{id}/hide` | Why it is taken off the wall: what the owner will read | admin |
 | `/admin/audit` | Audit log | admin |
 | `/dev/gallery`, `/dev/gallery/{fixture}` | Every conforming BUI screen fixture (`bui/contracts/bui-fixtures/`) | admin, or anyone while `dev_auth` is on |
 
@@ -187,14 +191,16 @@ is served from M4.
 | `rental.take_down` | `rental_id` | Ends the member's own rental at once: the tile is free, the picture is saved, no coins come back ([ADR-0065](../../docs/adr/0065-any-number-of-days-and-taking-a-tile-down.md)). Then `/me/tiles` | |
 | `coins.redeem`, `coins.ask` | `code`; `reason` | Answered by the store ([Store §7](../../store/docs/store.md#7-the-wallet)) | ✅ |
 | `rental.attach_ad` | `rental_id, document_id` | Shows one of the member's ads (a CMS `tiles.ad` document) on their rental: fetched from the CMS if Baldosa has no projection yet, then attached and queued for publishing. Ads are made and edited in the CMS (`content.document.*`); an ad already on another tile is `listing_in_use`. Then `grid_focus` on the tile | |
-| `listing.report` | `listing_id, reason` | Files a report | |
+| `listing.report` | `listing_id, kind, reason?` | Files a report, also for a visitor ([ADR-0068](../../docs/adr/0068-anyone-can-report-and-owners-are-told-why.md)), and tells everyone with `[messaging] alert_role`. The web app then hides the picture on this device | |
+| `account.rename` | `name` | Identity keeps the name; it is under their pictures once `identity.user.updated` arrives | |
+| `account.delete` | — | Identity deletes the person, every app forgets them, then `sign_out`. Refused while they have a role | |
 | `session.revoke_all` | — | Ends every platform session of the user (identity service), then `sign_out` | |
 | `admin.grant` | `user_id, amount, memo` | Mint → member (`store` mode: an app grant in the platform wallet) | ✅ |
 | `admin.wallet.resolve` | `attention_id` | Closes a wallet attention row (audited `wallet.attention_resolve`) | |
 | `admin.user.search` | `q` | Opens `/admin/users?q=…` in place | |
 | `admin.world.preview` | `north, south, east, west` | `replace` with the bounds after growth and a confirm button | |
 | `admin.world.grow` | `north, south, east, west` | Grows bounds (audited `world.grow`) | |
-| `admin.listing.hide` / `admin.listing.unhide` | `listing_id` | Moderation; hiding also resolves the listing's open reports | |
+| `admin.listing.hide` / `admin.listing.unhide` | `listing_id`; to hide also `why, words?` | Moderation. Hiding tells the owner why, lets the tile's days wait and resolves the open reports; unhiding tells them too | |
 | `admin.report.resolve` | `report_id` | Resolves a report without action | |
 | `admin.rental.cancel` | `rental_id, refund, memo` | Cancels, optional refund (not built yet) | ✅ |
 | `admin.user.suspend` / `admin.user.reactivate` | `user_id` | Suspend: tiles off the wall; the user browses Baldosa as a visitor. Admins cannot suspend themselves | |

@@ -8,6 +8,9 @@ use uuid::Uuid;
 
 use crate::Delivered;
 
+/// The header of [`Message::private`].
+pub(crate) const PRIVATE: &str = "private";
+
 /// A message to publish: a topic and a JSON payload, plus optional ordering key, dedup key,
 /// correlation and causation ids, headers and a delay.
 #[derive(Debug, Clone, PartialEq)]
@@ -81,7 +84,14 @@ impl Message {
         self
     }
 
-    /// A free-form header (shown in the admin screens, never interpreted by the bus).
+    /// Its payload holds something that no admin may read (a code that signs somebody in): the admin screens say so
+    /// instead of showing it. It is stored and delivered like any other.
+    #[must_use]
+    pub fn private(self) -> Self {
+        self.header(PRIVATE, true)
+    }
+
+    /// A free-form header (shown in the admin screens, never interpreted by the bus, but for [`Message::private`]).
     #[must_use]
     pub fn header(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
         self.headers.insert(name.into(), value.into());

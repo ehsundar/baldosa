@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, renter_id, x, y, listing_id FROM rentals\n          WHERE renter_id = $1 AND status IN ('active', 'grace') ORDER BY id FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "renter_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "renter_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "listing_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "listing_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "0cd15449a9760ec458e84fd3ee771069e29268b6300a90eba6074b04669ce1fe"
+}

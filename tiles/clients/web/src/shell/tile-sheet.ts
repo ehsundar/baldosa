@@ -2,8 +2,8 @@
  * The tile sheet (bui/docs/server-driven-ui.md §3, tiles/docs/published-content.md §4, ADR-0029):
  *
  * - Occupied tile: the ad's view from the CMS, `GET /v1/ui/screens/content/documents/{listing}` (the
- *   gateway's `cms_content` mount; a listing's id is its ad's id), shown as the tile's sheet, plus —
- *   when signed in — the viewer-specific part `GET /v1/ui/screens/tile/{x}/{y}/actions`. When the
+ *   gateway's `cms_content` mount; a listing's id is its ad's id), shown as the tile's sheet, plus
+ *   the viewer-specific part `GET /v1/ui/screens/tile/{x}/{y}/actions`. When the
  *   CMS cannot answer, the pre-built public screen `l/{listing}/r{rev}.bui-{major}.json` from the
  *   bucket (`listing` and `rev` from the chunk tile, `major` from `world.json` `bui_baseline`).
  * - Empty tile: a native "empty tile" body plus the actions part (which offers "Put your picture here", or
@@ -177,7 +177,6 @@ export interface TileSheetDeps {
   readonly fetchFn: typeof fetch;
   readonly cdnBaseUrl: string;
   readonly major: number;
-  readonly signedIn: boolean;
   /** The tile's own link, to share. */
   readonly shareUrl: string;
   /** Largest image variant in px (`limits.images.variant_sizes_px`), for the fallback sheet. */
@@ -222,11 +221,7 @@ export async function loadTileSheet(ref: TileRef, deps: TileSheetDeps): Promise<
       console.warn('tiles: the ad could not be loaded from the CMS', tile.listing, err);
       return bucket();
     });
-  const [loaded, actions, until] = await Promise.all([
-    sheet,
-    deps.signedIn ? part() : Promise.resolve(null),
-    litUntil(deps, tile),
-  ]);
+  const [loaded, actions, until] = await Promise.all([sheet, part(), litUntil(deps, tile)]);
   const shown = withShare(withUntil(loaded, until), deps.shareUrl);
   const merged = mergePart(shown, actions);
   return ref.beside ? besideSheet(merged, ref.beside) : merged;

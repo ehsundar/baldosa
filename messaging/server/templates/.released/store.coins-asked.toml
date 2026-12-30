@@ -1,0 +1,21 @@
+# Sent by the store when somebody asks for coins (ADR-0066, store/docs/store.md §7), to everyone with the role
+# `[store.coins] alert_role`.
+id = "store.coins-asked"
+name = "Somebody asked for coins"
+category = "transactional"
+channels = ["inbox", "email"]
+link = "{{request_url}}"
+
+# Who asked. What they wrote is not in the message: it is read in the admin, where it goes when they do.
+[[params]]
+name = "person"
+type = "user"
+
+# The request in the admin.
+[[params]]
+name = "request_url"
+type = "url"
+
+[sample]
+person = "01930000-0000-7000-8000-000000000001"
+request_url = "https://baldosa.app/admin/store/wallet/requests/01930000-0000-7000-8000-000000000042"

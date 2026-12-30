@@ -48,6 +48,10 @@ pub struct MessageRequest {
     /// an app can tell "whoever answers" without knowing who they are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_role: Option<String>,
+    /// Instead of `to`: an email address that need not be anybody's here (ADR-0067). Only for templates
+    /// with `to_address = true`: a sign-in link, the answer to a visitor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_address: Option<String>,
     /// The template's parameters by name.
     #[serde(default)]
     pub params: Map<String, Value>,
@@ -69,6 +73,7 @@ impl MessageRequest {
             template: template.into(),
             to,
             to_role: None,
+            to_address: None,
             params,
             correlation_id: None,
             send_at: None,
@@ -83,6 +88,18 @@ impl MessageRequest {
     ) -> Self {
         Self {
             to_role: Some(role.into()),
+            ..Self::new(template, Vec::new(), params)
+        }
+    }
+
+    /// To an email address, whoever reads it (see [`MessageRequest::to_address`]).
+    pub fn to_address(
+        template: impl Into<String>,
+        address: impl Into<String>,
+        params: Map<String, Value>,
+    ) -> Self {
+        Self {
+            to_address: Some(address.into()),
             ..Self::new(template, Vec::new(), params)
         }
     }
@@ -135,7 +152,7 @@ pub fn send(app: &str, template: &str, user: Uuid, params: Value) -> bus::Messag
 
 /// A bus message from `app` for any request (several recipients, a correlation, a time). Its key is
 /// `<app>:<first recipient>`, so one app's requests for a person keep their order, and a refused one
-/// (dead until replayed) holds back only that app's. A request to a role has a key of its own.
+/// (dead until replayed) holds back only that app's. A request to a role or an address has a key of its own.
 pub fn request(app: &str, req: &MessageRequest) -> bus::Message {
     let key = req
         .to
@@ -148,7 +165,7 @@ pub fn request(app: &str, req: &MessageRequest) -> bus::Message {
                 format!("{app}:role:{r}:{story}")
             })
         })
-        .unwrap_or_default();
+        .unwrap_or_else(|| format!("{app}:{}", Uuid::now_v7()));
     let mut m = bus::Message::new(topic(app), json!(req)).key(key);
     if let Some(c) = req.correlation_id {
         m = m.correlation(c);

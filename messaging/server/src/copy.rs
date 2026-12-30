@@ -203,10 +203,22 @@ pub fn parse_seed(text: &str) -> Result<CopyFields, String> {
 /// Every copy seed, compiled in: `(template id, file)`. The CMS's `cms seed` reads the same files.
 pub const SEEDS: &[(&str, &str)] = &[
     (
-        "tiles.rental-expiring",
-        include_str!("../copy/tiles.rental-expiring.md"),
+        "identity.sign-in-link",
+        include_str!("../copy/identity.sign-in-link.md"),
     ),
     ("mosaic.notice", include_str!("../copy/mosaic.notice.md")),
+    (
+        "platform.contact-answer",
+        include_str!("../copy/platform.contact-answer.md"),
+    ),
+    (
+        "platform.contact-copy",
+        include_str!("../copy/platform.contact-copy.md"),
+    ),
+    (
+        "platform.contact-received",
+        include_str!("../copy/platform.contact-received.md"),
+    ),
     (
         "platform.invitation",
         include_str!("../copy/platform.invitation.md"),
@@ -229,9 +241,31 @@ pub const SEEDS: &[(&str, &str)] = &[
         include_str!("../copy/store.coins-given.md"),
     ),
     ("store.receipt", include_str!("../copy/store.receipt.md")),
+    (
+        "tiles.comes-down",
+        include_str!("../copy/tiles.comes-down.md"),
+    ),
+    (
+        "tiles.comes-down-no-coins",
+        include_str!("../copy/tiles.comes-down-no-coins.md"),
+    ),
+    ("tiles.first-up", include_str!("../copy/tiles.first-up.md")),
+    (
+        "tiles.picture-back",
+        include_str!("../copy/tiles.picture-back.md"),
+    ),
+    (
+        "tiles.picture-hidden",
+        include_str!("../copy/tiles.picture-hidden.md"),
+    ),
+    (
+        "tiles.rental-expiring",
+        include_str!("../copy/tiles.rental-expiring.md"),
+    ),
+    ("tiles.reported", include_str!("../copy/tiles.reported.md")),
 ];
 
-/// The seeded copy of `template` (tests and the admin's preview); empty when it has none.
+/// The seeded copy of `template` (what is sent before the CMS has any, tests and the admin's preview); empty when it has none.
 pub fn seed(template: &str) -> &'static str {
     SEEDS
         .iter()

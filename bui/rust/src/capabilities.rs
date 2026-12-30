@@ -48,8 +48,10 @@ impl BuiVersion {
     pub const V1_6: Self = Self::new(1, 6);
     /// BUI 1.7: an option's `image` and `shows`, the choice style `pictures`, the `pictures` component.
     pub const V1_7: Self = Self::new(1, 7);
+    /// BUI 1.8: a section's `folded`, a toggle's `help` and `on_change`.
+    pub const V1_8: Self = Self::new(1, 8);
     /// The highest version this server builds documents for.
-    pub const CURRENT: Self = Self::V1_7;
+    pub const CURRENT: Self = Self::V1_8;
 
     pub const fn new(major: u16, minor: u16) -> Self {
         Self { major, minor }

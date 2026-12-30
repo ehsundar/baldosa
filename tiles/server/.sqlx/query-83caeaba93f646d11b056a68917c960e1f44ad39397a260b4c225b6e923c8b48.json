@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id FROM listing_images li JOIN images i ON i.id = li.image_id AND i.status = 'ready'\n          WHERE li.listing_id = $1 AND li.position = 0",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "83caeaba93f646d11b056a68917c960e1f44ad39397a260b4c225b6e923c8b48"
+}

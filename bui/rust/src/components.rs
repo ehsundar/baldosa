@@ -361,6 +361,9 @@ pub struct Section {
     /// Small explanatory text under the section.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footer: Option<String>,
+    /// Only the title shows until somebody opens it; it needs a title. BUI 1.8: older clients show it open.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub folded: bool,
     #[serde(default)]
     pub children: Vec<Component>,
 }
@@ -835,8 +838,15 @@ pub struct Toggle {
     pub label: String,
     #[serde(default)]
     pub value: bool,
+    /// What it is about, in small under the label. BUI 1.8: older clients leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub disabled: bool,
+    /// Run when somebody switches it: a `submit`, which sends the form with the new value. BUI 1.8: for older
+    /// clients the form keeps a button.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_change: Option<Action>,
 }
 
 /// `stepper`: an integer in `min..=max`, moved by `step`.

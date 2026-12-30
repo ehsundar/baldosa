@@ -8,6 +8,7 @@
 //! | `mosaic.notifications` | `messaging.device.notify` | [`notify_person`] |
 //! | `mosaic.notifications-fan-out` | `mosaic.notification.requested` | [`notify_audience`] |
 //! | `mosaic.notifications-prune` | `mosaic.notifications.prune`, a schedule | [`prune_notifications`] |
+//! | `mosaic.people-forget` | `identity.user.erased` | [`forget_person`] |
 //! | `mosaic.activity-prune` | `mosaic.activity.prune`, a schedule | [`prune_activity`] |
 
 use bus::{Bus, Ctx, Delivered, Every, HandlerError, HandlerResult, Outcome};
@@ -20,7 +21,7 @@ use crate::{
     SCHEMA, activity,
     app::AppState,
     apps::Kind,
-    events, firmware,
+    devices, events, firmware,
     notifications::{self, Audience, Notification},
 };
 
@@ -53,6 +54,7 @@ pub async fn build(state: &AppState) -> Result<Bus, bus::Error> {
         events::NOTIFICATIONS_PRUNE,
         Every::secs(config.notifications.prune_secs),
     )
+    .subscribe("people-forget", kit::people::ERASED, forget_person)
     .subscribe("activity-prune", events::ACTIVITY_PRUNE, prune_activity)
     .schedule(
         "activity-prune",
@@ -82,6 +84,29 @@ fn state_with_bucket(ctx: &Ctx) -> Result<AppState, HandlerError> {
         ));
     }
     Ok(state)
+}
+
+/// Somebody deleted their account (ADR-0070): their devices are nobody's again.
+pub async fn forget_person(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+    let state = state(ctx)?;
+    let kit::people::Event::Erased { user_id } =
+        kit::people::event(&msg.topic, &msg.payload).map_err(HandlerError::Fatal)?
+    else {
+        return Ok(Outcome::Skip("nobody was erased".into()));
+    };
+    let devices = devices::of_person(&state.db, user_id).await?;
+    for d in &devices {
+        devices::release(&state, d)
+            .await
+            .map_err(HandlerError::retry)?;
+    }
+    sqlx::query!("DELETE FROM notifications WHERE user_id = $1", user_id)
+        .execute(ctx.tx())
+        .await?;
+    sqlx::query!("DELETE FROM pairings WHERE user_id = $1", user_id)
+        .execute(ctx.tx())
+        .await?;
+    Ok(Outcome::done_with(json!({ "devices": devices.len() })))
 }
 
 /// Writes `latest.json` from the table as it is now, so late and repeated messages do no harm.

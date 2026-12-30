@@ -15,6 +15,7 @@ pub mod error;
 pub mod events;
 pub mod jobs;
 pub mod listings;
+pub mod mail;
 pub mod media;
 pub mod outbox;
 pub mod passes;

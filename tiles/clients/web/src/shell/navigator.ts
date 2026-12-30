@@ -31,6 +31,16 @@ import type { Tile } from '../grid/math';
 import type { AuthController } from './auth';
 import { parseTileRoute, tileRoute } from './tile-sheet';
 
+/**
+ * What a screen is told about where it is opened from: "Write to us" gets the route the person was on, and You
+ * leaves "Put Baldosa on your home screen" out when it is there already.
+ */
+export function withContext(route: string, from: string, installed: boolean): string {
+  if (route === '/contact') return `${route}?about=${encodeURIComponent(from)}`;
+  if (route === '/me' && installed) return `${route}?installed=1`;
+  return route;
+}
+
 export type EntryKind = 'screen' | 'tile';
 export type EntryPresentation = 'push' | 'sheet' | 'full_screen' | 'root';
 
@@ -86,11 +96,15 @@ export interface NavigatorDeps {
   readonly ui: ShellUi;
   /** Leaves for the platform sign-in page, which comes back to `route`. */
   readonly leaveToSignIn: (route: string) => void;
+  /** Whether the app is open from a home screen. */
+  readonly installed?: () => boolean;
   readonly local?: LocalScreens;
   /** Routes the app answers on the device; `true` when it has taken this one. */
   readonly takeRoute?: (route: string) => boolean;
   /** Loads the tile sheet for a tile (public part + viewer-specific part). */
   readonly loadTile: (tile: Tile) => Promise<Screen>;
+  /** An action went through. */
+  readonly onDone?: (actionId: string, values: Record<string, FormValue>) => void;
   readonly onChange: () => void;
 }
 
@@ -178,12 +192,23 @@ function signInScreen(): Screen {
       {
         type: 'native',
         island: 'sign_in',
-        props: { providers: ['google'] },
+        props: { providers: ['google', 'email'] },
         fallback: {
           type: 'banner',
           tone: 'warning',
           text: 'Signing in is not available in this browser.',
         },
+      },
+      {
+        type: 'rich_text',
+        spans: [
+          { text: 'By signing in you agree to the ' },
+          {
+            text: 'rules and privacy page',
+            link: { type: 'navigate', route: '/pages/help/rules' },
+          },
+          { text: '.' },
+        ],
       },
     ],
   };
@@ -196,6 +221,8 @@ export class Navigator implements BuiHost {
   private wall: WallPort | null = null;
   /** Number of screen navigations in flight (shows progress). */
   private loading = 0;
+  /** The action that signs out has a toast of its own ("Signed out everywhere."). */
+  private saidWhy = false;
 
   constructor(private readonly deps: NavigatorDeps) {
     deps.auth.subscribe((state, previous) => {
@@ -301,7 +328,9 @@ export class Navigator implements BuiHost {
       return;
     }
     if (this.deps.takeRoute?.(route)) return;
-    await this.open(route, presentation, { history: 'push' });
+    const installed = this.deps.installed?.() ?? false;
+    const to = withContext(route, this.top?.route ?? this.homeUrl(), installed);
+    await this.open(to, presentation, { history: 'push' });
   }
 
   dismiss(): void {
@@ -370,7 +399,12 @@ export class Navigator implements BuiHost {
   ): Promise<ActionResult> {
     const local = this.deps.local?.action(actionId, body, fromRoute);
     if (local) return local;
-    return this.deps.api.action(actionId, body, idempotencyKey);
+    const result = await this.deps.api.action(actionId, body, idempotencyKey);
+    if (result.status === 'ok') {
+      this.deps.onDone?.(actionId, body);
+      this.saidWhy = result.then?.type === 'sign_out' && result.toast != null;
+    }
+    return result;
   }
 
   openUrl(url: string): void {
@@ -468,6 +502,8 @@ export class Navigator implements BuiHost {
   }
 
   async signOut(): Promise<void> {
+    const said = this.saidWhy;
+    this.saidWhy = false;
     try {
       await this.deps.auth.signOut();
     } catch (err) {
@@ -476,7 +512,7 @@ export class Navigator implements BuiHost {
       return;
     }
     this.closeAll();
-    this.toast({ text: 'Signed out.', tone: 'neutral' });
+    if (!said) this.toast({ text: 'Signed out.', tone: 'neutral' });
   }
 
   // --- Tile sheet ------------------------------------------------------------------------------

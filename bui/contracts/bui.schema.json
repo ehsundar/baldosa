@@ -3229,6 +3229,10 @@
           },
           "type": "array"
         },
+        "folded": {
+          "description": "Only the title shows until somebody opens it; it needs a title. BUI 1.8: older clients show it open.",
+          "type": "boolean"
+        },
         "footer": {
           "description": "Small explanatory text under the section.",
           "type": [
@@ -3280,10 +3284,19 @@
     },
     "SignInProvider": {
       "description": "Sign-in providers the `sign_in` island may show.",
-      "enum": [
-        "google"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "google"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "email",
+          "description": "A link by email (BUI 1.8, ADR-0069).",
+          "type": "string"
+        }
+      ]
     },
     "Spacer": {
       "description": "`spacer`.",
@@ -3863,6 +3876,13 @@
         "disabled": {
           "type": "boolean"
         },
+        "help": {
+          "description": "What it is about, in small under the label. BUI 1.8: older clients leave it out.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "id": {
           "type": [
             "string",
@@ -3874,6 +3894,17 @@
         },
         "name": {
           "type": "string"
+        },
+        "on_change": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Run when somebody switches it: a `submit`, which sends the form with the new value. BUI 1.8: for older\nclients the form keeps a button."
         },
         "value": {
           "default": false,

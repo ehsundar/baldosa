@@ -42,7 +42,7 @@ describe('type', () => {
 describe('a screen without a name', () => {
   it('says what it is about in its place, once', () => {
     const doc = {
-      bui: '1.7',
+      bui: '1.8',
       id: 'up',
       route: '/up',
       body: [

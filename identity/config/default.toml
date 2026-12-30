@@ -15,6 +15,9 @@ environment = "development"
 # Dev-only sign-in by email (no password) on the chooser page. Never in production.
 dev_auth = false
 
+# A link by email as a way to sign in (ADR-0069), where an app offers "email". Messaging sends it.
+email_sign_in = true
+
 # Roles every new user gets (ADR-0023); the roles themselves are at the end of this file.
 default_roles = ["member"]
 
@@ -26,6 +29,9 @@ bind = "127.0.0.1:8081"
 internal_bind = "127.0.0.1:8082"
 # The browser-facing origin the gateway serves (Google redirect URI, web redirect URI, token issuer).
 public_origin = "http://localhost:8000"
+# Links in emails when `public_origin` is not https (development): messaging takes https links on its own
+# origin only. In the development outbox, put `public_origin` in its place, or type the code.
+links_origin = "https://baldosa.app"
 # Take the client address from this header (set by the gateway) for the sign-in trail. Empty: peer address.
 client_ip_header = "x-forwarded-for"
 
@@ -73,6 +79,13 @@ refresh_reuse_grace_secs = 60
 verify_cache_secs = 30
 verify_cache_max_entries = 10000
 email_max = 254
+# Sign-in links by email (ADR-0069): how long a link and its code work, the wait before another email, the codes
+# that may be typed in one sign-in, and emails a day to one address and from one place.
+email_link_ttl_secs = 900
+email_resend_secs = 30
+email_code_tries = 5
+emails_per_address_per_day = 10
+emails_per_place_per_day = 30
 name_max = 100
 return_to_max = 2048
 state_max = 512
@@ -117,13 +130,14 @@ max_attempts         = 30
 
 # Registered apps (identity/docs/identity.md §3). The key is the app id used in URLs (?app=tiles).
 #   path_prefix       browser sign-in may only return to same-origin paths under it
-#   sign_in_methods   offered on the chooser, in order ("google", and "dev" when dev_auth is on)
+#   sign_in_methods   offered on the chooser, in order ("google", "email", and "dev" when dev_auth is on)
 #   skip_chooser      go straight to the first available method
 #   redirect_uris     native (code + PKCE) redirect URIs, exact match
 #   service_secret    bearer secret for the internal API (identity.apps.<ID>.service_secret)
 #   api               its API through the gateway, for the admin site (default `<path_prefix>/api`)
 #   create_people     may create people before they sign in, POST /internal/users (ADR-0031; default false)
 #   list_people       may page through people's ids, GET /internal/users (default false)
+#   manage_people     may change people's names and delete accounts, PATCH and DELETE /internal/users/{id} (ADR-0070; default false)
 #   device_sessions   may open sessions for people on its devices, POST /internal/sessions (ADR-0049; default false)
 #
 # The admin site (/admin/) lists every app here and asks each for its admin section (ADR-0024); an
@@ -142,15 +156,17 @@ api = "/auth/admin"
 [apps.tiles]
 name = "Baldosa"
 path_prefix = "/tiles"
-sign_in_methods = ["google", "dev"]
+sign_in_methods = ["google", "email", "dev"]
 skip_chooser = false
 redirect_uris = ["app.baldosa.tiles:/auth/callback"]
 service_secret = "dev-tiles-service-secret"
+# The You page: "Edit" and "Delete my account".
+manage_people = true
 
 [apps.todos]
 name = "Tasks"
 path_prefix = "/todos"
-sign_in_methods = ["google", "dev"]
+sign_in_methods = ["google", "email", "dev"]
 skip_chooser = false
 redirect_uris = []
 # Empty: Tasks does not call the internal API.
@@ -161,7 +177,7 @@ device_permissions = ["todos.device.*"]
 [apps.cms]
 name = "baldosa.app"
 path_prefix = "/c"
-sign_in_methods = ["google", "dev"]
+sign_in_methods = ["google", "email", "dev"]
 skip_chooser = false
 redirect_uris = []
 # Sharing restricted pages finds or creates the person by email (POST /internal/users, ADR-0031,
@@ -174,7 +190,7 @@ create_people = true
 [apps.store]
 name = "Store"
 path_prefix = "/store"
-sign_in_methods = ["google", "dev"]
+sign_in_methods = ["google", "email", "dev"]
 skip_chooser = false
 redirect_uris = []
 # Empty: the store does not call the internal API (who the buyer is comes in the X-Auth-* headers).
@@ -188,7 +204,7 @@ service_secret = ""
 [apps.messaging]
 name = "Messaging"
 path_prefix = "/messaging"
-sign_in_methods = ["google", "dev"]
+sign_in_methods = ["google", "email", "dev"]
 skip_chooser = false
 redirect_uris = []
 service_secret = ""
@@ -200,7 +216,7 @@ list_people = true
 [apps.bus]
 name = "Bus"
 path_prefix = "/bus"
-sign_in_methods = ["google", "dev"]
+sign_in_methods = ["google", "email", "dev"]
 skip_chooser = false
 redirect_uris = []
 service_secret = ""
@@ -211,7 +227,7 @@ service_secret = ""
 [apps.mosaic]
 name = "mosaic"
 path_prefix = "/mosaic"
-sign_in_methods = ["google", "dev"]
+sign_in_methods = ["google", "email", "dev"]
 skip_chooser = false
 redirect_uris = []
 service_secret = ""
@@ -222,7 +238,7 @@ device_sessions = true
 [apps.stats]
 name = "Stats"
 path_prefix = "/stats"
-sign_in_methods = ["google", "dev"]
+sign_in_methods = ["google", "email", "dev"]
 skip_chooser = false
 redirect_uris = []
 service_secret = ""
@@ -238,6 +254,8 @@ service_secret = ""
 description = "Everyone who signs in: the customer-facing actions of every app."
 permissions = [
     "tiles.session.revoke_all",
+    "tiles.account.rename",
+    "tiles.account.delete",
     "tiles.rental.create",
     "tiles.rental.renew",
     "tiles.rental.choose_ad",
@@ -261,6 +279,7 @@ permissions = [
     "mosaic.store.*",
     # Messaging's inbox where it is mounted (messaging/docs/messaging.md §8): read, archive, preferences.
     "tiles.inbox.*",
+    "tiles.contact.send",
     "todos.inbox.*",
     "store.inbox.*",
 ]

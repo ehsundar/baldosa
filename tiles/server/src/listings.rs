@@ -149,7 +149,7 @@ async fn attach_once(
             if old.end > now {
                 return Err(ListingError::ListingInUse { x: old.x, y: old.y });
             }
-            rentals::set_listing(&mut *tx, old.id, None).await?;
+            rentals::set_listing(&mut tx, old.id, None).await?;
             tiles.push((old.x, old.y));
         }
         if let Some(previous) = r.listing_id {
@@ -158,7 +158,7 @@ async fn attach_once(
             }
             republish.push(previous);
         }
-        match rentals::set_listing(&mut *tx, r.id, Some(id)).await {
+        match rentals::set_listing(&mut tx, r.id, Some(id)).await {
             Ok(()) => {}
             Err(e) if is_unique_violation(&e) => {
                 return Err(ListingError::ListingInUse { x: r.x, y: r.y });
@@ -184,21 +184,23 @@ async fn attach_once(
     })
 }
 
-/// Files a report about `listing` (`listing.report`). `Ok(false)` when the member already has an open
+/// Files a report about `listing` (`listing.report`), from a member or from somebody who is not signed in, and
+/// tells whoever looks at them. `Ok(false)` when the member already has an open
 /// report on it.
 pub async fn report(
     db: &PgPool,
     config: &Config,
-    reporter: Uuid,
+    reporter: Option<Uuid>,
     listing: Uuid,
+    kind: &str,
     reason: &str,
 ) -> Result<bool, ListingError> {
     let reason = reason.trim();
     let max = config.limits.text.report_reason_max;
-    if reason.is_empty() || count(reason) > max as usize {
+    if count(reason) > max as usize {
         return Err(field(
             "reason",
-            format!("Tell us what is wrong, in up to {max} characters."),
+            format!("In up to {max} characters, please."),
         ));
     }
     if reason
@@ -210,12 +212,12 @@ pub async fn report(
     let l = repo::get(db, listing)
         .await?
         .ok_or(ListingError::NoSuchListing)?;
-    if l.owner_id == reporter {
+    if Some(l.owner_id) == reporter {
         return Err(ListingError::OwnListing);
     }
     let report = Uuid::now_v7();
     let mut tx = db.begin().await?;
-    match reports::insert(&mut *tx, report, listing, reporter, reason).await {
+    match reports::insert(&mut *tx, report, listing, reporter, kind, reason).await {
         Ok(true) => {
             events::publish(
                 &mut tx,
@@ -223,6 +225,12 @@ pub async fn report(
                 events::LISTING_REPORTED,
                 listing.to_string(),
                 json!({ "listing_id": listing, "report_id": report, "reporter_id": reporter }),
+            )
+            .await?;
+            events::send(
+                &mut tx,
+                &config.limits.bus,
+                crate::mail::reported(config, report),
             )
             .await?;
             tx.commit().await?;

@@ -164,6 +164,7 @@ pub fn preview_with(
         Site {
             origin: &ctx.config().public_origin,
             host,
+            help: &ctx.config().help_url(),
         },
     );
     let mut inbox: Vec<Component> = vec![title(r.inbox.title).into()];

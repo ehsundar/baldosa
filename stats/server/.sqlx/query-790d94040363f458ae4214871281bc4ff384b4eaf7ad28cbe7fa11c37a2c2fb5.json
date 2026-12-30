@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rentals SET renter_id = $2 WHERE renter_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "790d94040363f458ae4214871281bc4ff384b4eaf7ad28cbe7fa11c37a2c2fb5"
+}

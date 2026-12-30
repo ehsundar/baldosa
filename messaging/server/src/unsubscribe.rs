@@ -128,11 +128,12 @@ fn page(status: StatusCode, title: &str, body: &str) -> Response {
     let html = format!(
         "<!DOCTYPE html>\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-         <meta name=\"color-scheme\" content=\"light dark\"><meta name=\"robots\" content=\"noindex\">\
+         <meta name=\"color-scheme\" content=\"dark\"><meta name=\"robots\" content=\"noindex\">\
          <title>{t}</title><style>body{{font:16px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,\
-         Helvetica,Arial,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.25rem}}\
-         button{{font:inherit;font-weight:600;padding:.6rem 1.2rem;border-radius:8px;border:0;\
-         background:#0969da;color:#fff;cursor:pointer}}</style></head>\
+         Helvetica,Arial,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.25rem;\
+         background:#0a120f;color:#ece4d0}}h1{{font:600 2rem/1.15 Georgia,'Times New Roman',serif;color:#e3c27a}}\
+         a{{color:#e3c27a}}button{{font:inherit;font-weight:600;padding:.8rem 1.4rem;border-radius:14px;border:0;\
+         background:#e3c27a;color:#0a120f;cursor:pointer}}</style></head>\
          <body><h1>{t}</h1>{body}<p><a href=\"/\">baldosa.app</a></p></body></html>\n",
         t = escape_html(title)
     );

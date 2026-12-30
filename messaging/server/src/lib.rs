@@ -10,6 +10,7 @@ pub mod cli;
 pub mod cms;
 pub mod config;
 pub mod connectors;
+pub mod contact;
 pub mod copy;
 pub mod error;
 pub mod hooks;

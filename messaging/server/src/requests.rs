@@ -13,6 +13,9 @@
 //! `to_role` instead of `to` names a role: whoever has it in identity when the request is taken (the one case
 //! that asks identity here, retried while it is away).
 //!
+//! `to_address` names an email address instead (ADR-0067), for templates that allow it: there is no person, so no
+//! inbox, no preferences and no question to identity. The address is kept until the message is final.
+//!
 //! A refused request (`unknown_template`, `template_not_allowed`, `invalid_params`, `params_too_large`,
 //! `bad_recipients`, `send_at_too_late`, an unknown app) is a dead delivery, with the reason; a database
 //! error is retried.
@@ -114,7 +117,26 @@ pub async fn accept(
             format!("{app} may not send {}.", t.id),
         ));
     }
+    let address = match &req.to_address {
+        None => None,
+        Some(_) if !t.to_address || !req.to.is_empty() => {
+            return Err(refused(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "bad_recipients",
+                format!("{} goes to people, not to an address.", t.id),
+            ));
+        }
+        Some(a) => Some(a.trim()),
+    };
+    if address.is_some_and(|a| a.chars().count() > limits.address_chars || !plausible(a)) {
+        return Err(refused(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "bad_recipients",
+            "That is not an email address.",
+        ));
+    }
     let mut to = req.to.clone();
+    to.extend(address.map(nobody));
     to.sort_unstable();
     to.dedup();
     if to.is_empty() || to.len() > limits.recipients_per_request {
@@ -167,8 +189,8 @@ pub async fn accept(
         let id = Uuid::now_v7();
         let inserted = sqlx::query_scalar!(
             "INSERT INTO messages (id, template, user_id, app, idempotency_key, params, category,
-                                   inviter, correlation_id, send_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                                   inviter, correlation_id, send_at, address)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
              ON CONFLICT (app, idempotency_key, user_id) DO NOTHING
              RETURNING id",
             id,
@@ -181,6 +203,7 @@ pub async fn accept(
             inviter,
             req.correlation_id,
             send_at,
+            address,
         )
         .fetch_optional(&mut *conn)
         .await?;
@@ -227,6 +250,31 @@ pub async fn accept(
     Ok(out)
 }
 
+/// One `@` with something on each side and a dot after it, and nothing that would break a header. Whether it
+/// receives email is only known when one bounces.
+pub fn plausible(address: &str) -> bool {
+    let Some((local, domain)) = address.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !domain.contains('@')
+        && address
+            .chars()
+            .all(|c| !c.is_whitespace() && !c.is_control() && !"<>,;:\"()[]\\".contains(c))
+}
+
+/// The id that stands for whoever reads `address`, so that everything keyed by a person works: always the same
+/// one for the same address, and nobody's in identity.
+pub fn nobody(address: &str) -> Uuid {
+    let hash = crate::connectors::Address::Email(address.to_owned()).hash();
+    let mut bytes = [0; 16];
+    bytes.copy_from_slice(&hash[..16]);
+    uuid::Builder::from_random_bytes(bytes).into_uuid()
+}
+
 /// The people who have `role`, as many as one request may reach.
 async fn people_with(s: &Services, role: &str) -> Result<Vec<Uuid>, HandlerError> {
     let named = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c);
@@ -262,9 +310,9 @@ pub async fn on_request(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         )));
     }
     if let Some(role) = req.to_role.take() {
-        if !req.to.is_empty() {
+        if !req.to.is_empty() || req.to_address.is_some() {
             return Err(HandlerError::fatal(
-                "a request has `to` or `to_role`, not both",
+                "a request has one of `to`, `to_role` and `to_address`",
             ));
         }
         req.to = people_with(&s, &role).await?;

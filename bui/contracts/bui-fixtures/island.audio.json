@@ -15,7 +15,7 @@
       "type": "native"
     }
   ],
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "island.audio",
   "presentation": "push",
   "route": "/dev/gallery/island.audio",

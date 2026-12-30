@@ -6,9 +6,9 @@
 //! |---|---|---|
 //! | `identity.user.created` | `{user_id, origin, created_by_app, created_by_user, signed_in}` | A person is created: by signing in (`origin` `sign_in`, `signed_in` true) or before (`invited`, `imported`) |
 //! | `identity.user.first_sign_in` | `{user_id, origin}` | A person created before signing in signs in for the first time |
-//! | `identity.user.updated` | `{user_id}` | A sign-in changed their email, name or picture |
+//! | `identity.user.updated` | `{user_id}` | A sign-in changed their email, name or picture, or they changed their name |
 //! | `identity.user.suspended` · `identity.user.restored` | `{user_id}` | Status changes (admin site or CLI) |
-//! | `identity.user.erased` | `{user_id}` | A person who never signed in is deleted: subscribers forget the id |
+//! | `identity.user.erased` | `{user_id}` | A person who never signed in is deleted, or somebody deleted their account (ADR-0070): subscribers forget the id and what is theirs |
 //!
 //! Every payload but `erased`'s also carries `profile: {email, name, picture, status}` as it is after
 //! the change, read in the same transaction, so apps keep their `people` caches from the events alone

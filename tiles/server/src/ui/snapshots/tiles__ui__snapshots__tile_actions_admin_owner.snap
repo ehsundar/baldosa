@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(tile::actions_screen(3, -4, occupant(u.user_id), Some(&u), None, None,\nNone))"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "tile_actions",
   "route": "/tile/3/-4/actions",
   "presentation": "sheet",
@@ -20,20 +20,10 @@ expression: "checked(tile::actions_screen(3, -4, occupant(u.user_id), Some(&u), 
     {
       "type": "icon_button",
       "icon": "hide",
-      "label": "Hide listing",
+      "label": "Take it off the wall",
       "action": {
-        "type": "call",
-        "action_id": "admin.listing.hide",
-        "params": {
-          "listing_id": "01930000-0000-7000-8000-0000000001f4"
-        }
-      },
-      "confirm": {
-        "title": "Hide this listing?",
-        "message": "It disappears from the wall until an admin unhides it.",
-        "confirm_label": "Hide",
-        "cancel_label": "Cancel",
-        "destructive": true
+        "type": "navigate",
+        "route": "/admin/listings/01930000-0000-7000-8000-0000000001f4/hide"
       }
     }
   ]

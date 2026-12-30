@@ -130,7 +130,10 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn the_reminder_schedule_asks_messaging(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
-    let bus = jobs::build(pool.clone(), &config()).await.unwrap();
+    let mut c = config();
+    // The message says what her coins can still do.
+    c.store.internal_url = common::fake_wallet::start_current(&pool).await.url;
+    let bus = jobs::build(pool.clone(), &c).await.unwrap();
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let image = ready_image(&pool, ana, "#3B82F6").await;
@@ -149,7 +152,7 @@ async fn the_reminder_schedule_asks_messaging(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].payload["template"], "tiles.rental-expiring");
+    assert_eq!(sent[0].payload["template"], "tiles.comes-down-no-coins");
     assert_eq!(
         sent[0].key.as_deref(),
         Some(format!("tiles:{ana}").as_str())

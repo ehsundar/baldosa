@@ -153,6 +153,16 @@ pub async fn update(
     Ok(v)
 }
 
+/// Everything somebody owns.
+pub async fn ids_of(conn: &mut PgConnection, owner: Uuid) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT id FROM documents WHERE owner_id = $1 ORDER BY id",
+        owner
+    )
+    .fetch_all(conn)
+    .await
+}
+
 pub async fn delete(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query!("DELETE FROM documents WHERE id = $1", id)
         .execute(&mut *conn)

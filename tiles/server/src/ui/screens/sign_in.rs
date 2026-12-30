@@ -41,16 +41,21 @@ pub fn screen(ctx: &UiCtx, then: Option<&str>) -> Screen {
     s.body(ui![
         title("Sign in to Baldosa"),
         super::cms_copy(
-            "sign-in-intro",
+            "signing-in",
             text("Your tiles and coins are kept under your name. Looking around needs no account."),
         ),
         native(
             Island::SignIn(SignInProps {
-                providers: vec![SignInProvider::Google],
+                providers: vec![SignInProvider::Google, SignInProvider::Email],
                 then: Some(Box::new(after)),
             }),
             banner(Tone::Warning, "Update the app to sign in."),
         ),
+        rich_text(vec![
+            span("By signing in you agree to the "),
+            span("rules and privacy page").link(Action::navigate(super::me::RULES_ROUTE)),
+            span("."),
+        ]),
     ])
 }
 

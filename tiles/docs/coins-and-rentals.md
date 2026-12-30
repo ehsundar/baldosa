@@ -97,6 +97,9 @@ Implementation notes:
   the pass use).
 - Grace is modelled as the rental's period still blocking the tile for others until `end + grace`;
   i.e. the overlap constraint uses `tstzrange(start, end + grace)` stored as a separate `blocking_period` column.
+- While a picture is taken off the wall by us, the tile's days wait ([ADR-0068](../../docs/adr/0068-anyone-can-report-and-owners-are-told-why.md)): `paused_at` and `pause_secs` are set and both
+  periods end `pause_max_days` later; when it is back, the part of that which was not used is taken off again. So a paused rental's end is not the true
+  one, and screens never show it. No reminder goes out meanwhile.
 - The **sweeper** (every minute, a [bus](../../bus/docs/bus.md) schedule) moves `active → grace` when the paid period ends (republishing the listing and
   bumping its chunk) and `grace → expired` when the blocking period has passed (the chunk is bumped again: the tile is free). Reads never rely on the
   sweeper for correctness: "is visible" is always evaluated as `now() < end AND moderation = 'visible'` —
@@ -142,7 +145,7 @@ Implementation notes:
 - **Reminder** (messaging step 5, [Messaging §15d](../../messaging/docs/messaging.md#15d-step-5-as-built-2026-12-17)): the bus
   schedule `tiles.rentals-remind` (every `sweeper.interval_secs`, while the sweeper is on) marks the `active` rentals whose paid period ends within `limits.rentals.expiry_reminder_secs` (a day)
   as reminded of that end (`rentals.reminded_until`, migration 0027) and, in the same transaction, asks
-  messaging for `tiles.rental-expiring` to the renter (`tiles.messaging.request` on the bus):
+  messaging for `tiles.comes-down` (or `tiles.comes-down-no-coins`, when they cannot pay for one more day) to the renter (`tiles.messaging.request` on the bus):
   the tile, the end, `pricing.grace_days`, a link to the tile on the wall (`[messaging] links_base_url` +
   `/@x,y`) and the ad's title. A renewal moves the end, so the renter is reminded again before the new
   one; a period no longer than the lead (a short pass) gets none; at most
@@ -235,7 +238,7 @@ holding a tile pass, and every later tile, get the ordinary screen.
 - Vouchers, coin history and balances: in the store admin (Wallet section).
 - See and resolve rentals whose coins could not be collected (`/admin/wallet`).
 - Cancel a rental with or without refund.
-- Hide / unhide a listing (bumps chunk version).
+- Take a picture off the wall, with a reason its owner reads, and put it back (bumps chunk version; the days wait meanwhile).
 - All admin actions are written to `audit_log`.
 
 ## 8. Passes from the store

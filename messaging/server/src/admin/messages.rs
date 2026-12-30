@@ -145,9 +145,10 @@ pub async fn messages_list(
 pub async fn detail(ctx: &Ctx, id: &str) -> Result<Screen, ApiError> {
     let id: Uuid = id.parse().map_err(|_| ApiError::NotFound)?;
     let m = sqlx::query!(
-        "SELECT template, user_id, app, idempotency_key, params, category, inviter, copy_document,
-                copy_rev, correlation_id, status, skip_reason, requested_at, send_at, planned_at
-           FROM messages WHERE id = $1",
+        r#"SELECT template, user_id, app, idempotency_key, params, category, inviter, copy_document,
+                copy_rev, correlation_id, status, skip_reason, requested_at, send_at, planned_at,
+                address IS NOT NULL AS "to_address!"
+           FROM messages WHERE id = $1"#,
         id
     )
     .fetch_optional(ctx.db())
@@ -196,7 +197,11 @@ pub async fn detail(ctx: &Ctx, id: &str) -> Result<Screen, ApiError> {
         facts.push(("Correlation".to_owned(), DisplayValue::text(c.to_string())));
     }
     body.push(key_value(facts).into());
+    // What goes to an address may be a way in (a sign-in code), and is forgotten once it is sent.
     let params: Vec<bui::Row> = match &m.params {
+        _ if m.to_address => {
+            vec![row("Not shown").subtitle("It goes to an address, not to a person")]
+        }
         Value::Object(o) => o
             .iter()
             .map(|(k, v)| {

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(email = $3 AND email_sent_at > now() - make_interval(secs => $2), false) AS \"soon!\"\n             FROM login_flows WHERE flow_hash = $1 AND expires_at > now() FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "soon!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Float8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3acec78b81007ade16eaf5b33316bd1fa329d1da9aac33b507e2284b467216d4"
+}

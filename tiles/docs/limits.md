@@ -54,8 +54,10 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | `contact` | ≤ **200** chars |
 | `accent_color` | `#RRGGBB` |
 | Listings per user (including unattached drafts) | **100** |
-| Display name | 1–**50** chars |
-| Report reason | ≤ **1 000** chars |
+| Display name (`limits.text.name_max`; identity's `limits.name_max` holds as well) | 1–**60** chars |
+| Report reason | ≤ **1 000** chars, optional |
+| Reports from one address, signed in or not (`limits.rate.reports_per_address`) | **5** a day |
+| Why a picture was taken off the wall (`hidden_reason_max`) | ≤ **300** chars |
 
 ## 4. Rentals and coins
 
@@ -64,8 +66,9 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Active rentals per user | **50** tiles |
 | Max single rental / renewal | **365** days |
 | Max total paid-up period ahead of now (`max_paid_ahead_days`): no purchase or extension may make a tile reset later than this | **60** days |
-| Rental reminder lead (`expiry_reminder_secs`): `tiles.rental-expiring` goes this long before a paid period ends, once per end; a shorter period gets none | **86 400** s (a day) |
+| Rental reminder lead (`expiry_reminder_secs`): `tiles.comes-down` goes this long before a paid period ends, once per end; a shorter period gets none | **86 400** s (a day) |
 | "Your tile needs you" (`limits.rentals.warn_days`): from this many days before a tile comes down | **3** days |
+| How long a tile's days wait while its picture is taken off the wall (`limits.rentals.pause_max_days`) | **60** days |
 | How far from a tile that has just gone the nearest free one is looked for (`limits.rentals.move_steps`; a diagonal is one step) | **10** steps |
 | Rentals reminded per pass of `rentals-remind` (`reminders_per_pass`) | **200** |
 | Admin grant per action (`limits.coins.admin_grant_max`; also caps `coins.welcome_bonus`) | **1 000 000** coins |
@@ -97,6 +100,8 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | JSON request body | **256 KB** |
 | Platform sessions per user | **30** (oldest evicted; identity service `limits.sessions_per_user`, [Identity](../../identity/docs/identity.md)) |
 | People one app may create before they sign in, per rolling day | **500** (identity `limits.people_created_per_app_per_day`, [Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events)) |
+| Sign-in link and code by email (identity `limits.email_link_ttl_secs`, `email_code_tries`) | **15** min, **5** tries of the code |
+| Sign-in emails (identity `limits.email_resend_secs`, `emails_per_address_per_day`, `emails_per_place_per_day`) | one per **30** s to the same address; **10** a day to an address, **30** a day from one place (an IPv6 /64 network is one) |
 | Ids per page of `GET /internal/users` | **1 000** (identity `limits.internal_users_page`) |
 | People who never signed in are erased after | **365 days** (identity `people.never_signed_in_erase_days`; 0 keeps them) |
 | Platform session lifetime | 30 days sliding (browser), 60 days (native refresh); access tokens 15 min |
@@ -222,6 +227,7 @@ Messaging's caps live in `messaging/server/config/default.toml` ([Messaging](../
 `[limits.messaging]` (recipients per request, parameter bytes, `text` parameter length and parameters per
 template, non-transactional emails per person per day, invitations per person and window, inbox page size,
 the bell's poll interval (`inbox_poll_secs`, sent to the shells with the count), `send_at` horizon, idempotency key length, identity and connector timeouts, how long an unsubscribe link works (`unsubscribe_token_days`, 365), provider webhooks (`webhook_body_bytes` 256 KB, `webhook_tolerance_secs` 300) and how long their events are kept and how often pruned (`provider_events_days` 90, `provider_events_prune_secs`), campaigns (`campaign_batch_size` 500 people per bus delivery, `campaign_ids_max` 1,000 pasted ids)),
+`[limits.messaging.contact]` ("Write to us": 2,000 characters, 10 a day for a person, 5 a day from one place for visitors, kept 365 days), `address_messages_days` (messages to an address: 30 days),
 `[limits.messaging.device]` (a notification on a mosaic device: app id 15 characters, route 127 bytes, title 60 and
 text 180 characters), `[channels.*] bulk_per_second` (campaign messages a second: `email` 1, `device` 10),
 `[limits.api]` (request bodies: 64 KB public, 128 KB internal; BUI screen size; action idempotency),

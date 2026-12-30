@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT title AS \"title!\", tile_image_id AS image FROM public_tiles WHERE x = $1 AND y = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "image",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "tile_image_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "8b8b7981d72d42e0626a1436bf6235cf9f378e1e1e51c3435c37e7c3a6447a9e"
+}

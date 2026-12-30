@@ -35,14 +35,26 @@ pub const COPY_TEMPLATE: &str = "messaging.copy";
 pub const COPY_REF_PREFIX: &str = "message:";
 
 /// `(message template id, file)` of every message's first wording, from Messaging's directory.
-pub const COPY: [(&str, &str); 9] = [
+pub const COPY: [(&str, &str); 19] = [
     (
-        "tiles.rental-expiring",
-        include_str!("../../../messaging/server/copy/tiles.rental-expiring.md"),
+        "identity.sign-in-link",
+        include_str!("../../../messaging/server/copy/identity.sign-in-link.md"),
     ),
     (
         "mosaic.notice",
         include_str!("../../../messaging/server/copy/mosaic.notice.md"),
+    ),
+    (
+        "platform.contact-answer",
+        include_str!("../../../messaging/server/copy/platform.contact-answer.md"),
+    ),
+    (
+        "platform.contact-copy",
+        include_str!("../../../messaging/server/copy/platform.contact-copy.md"),
+    ),
+    (
+        "platform.contact-received",
+        include_str!("../../../messaging/server/copy/platform.contact-received.md"),
     ),
     (
         "platform.invitation",
@@ -72,6 +84,34 @@ pub const COPY: [(&str, &str); 9] = [
         "store.receipt",
         include_str!("../../../messaging/server/copy/store.receipt.md"),
     ),
+    (
+        "tiles.comes-down",
+        include_str!("../../../messaging/server/copy/tiles.comes-down.md"),
+    ),
+    (
+        "tiles.comes-down-no-coins",
+        include_str!("../../../messaging/server/copy/tiles.comes-down-no-coins.md"),
+    ),
+    (
+        "tiles.first-up",
+        include_str!("../../../messaging/server/copy/tiles.first-up.md"),
+    ),
+    (
+        "tiles.picture-back",
+        include_str!("../../../messaging/server/copy/tiles.picture-back.md"),
+    ),
+    (
+        "tiles.picture-hidden",
+        include_str!("../../../messaging/server/copy/tiles.picture-hidden.md"),
+    ),
+    (
+        "tiles.rental-expiring",
+        include_str!("../../../messaging/server/copy/tiles.rental-expiring.md"),
+    ),
+    (
+        "tiles.reported",
+        include_str!("../../../messaging/server/copy/tiles.reported.md"),
+    ),
 ];
 
 /// A wording file's fields as form values (see the module docs).
@@ -97,7 +137,7 @@ pub fn copy_params(file: &str) -> anyhow::Result<Params> {
 }
 
 /// `(space, path, file)` of every seed page. Fragments come first so pages that include them render.
-pub const SEED: [(&str, &str, &str); 15] = [
+pub const SEED: [(&str, &str, &str); 18] = [
     (
         "tiles",
         "blocks/about-coins",
@@ -120,13 +160,24 @@ pub const SEED: [(&str, &str, &str); 15] = [
     ),
     (
         "tiles",
-        "blocks/sign-in-intro",
-        include_str!("../seed/tiles/blocks/sign-in-intro.md"),
+        "blocks/signing-in",
+        include_str!("../seed/tiles/blocks/signing-in.md"),
     ),
     (
         "tiles",
         "blocks/why-a-tile",
         include_str!("../seed/tiles/blocks/why-a-tile.md"),
+    ),
+    ("tiles", "help", include_str!("../seed/tiles/help.md")),
+    (
+        "tiles",
+        "help/home-screen",
+        include_str!("../seed/tiles/help/home-screen.md"),
+    ),
+    (
+        "tiles",
+        "help/rules",
+        include_str!("../seed/tiles/help/rules.md"),
     ),
     (
         "tiles",

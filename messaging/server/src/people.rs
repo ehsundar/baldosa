@@ -78,6 +78,7 @@ async fn created(ctx: &mut Ctx, d: &Delivered) -> HandlerResult {
         template: INVITATION.into(),
         to: vec![c.user_id],
         to_role: None,
+        to_address: None,
         params,
         correlation_id: None,
         send_at: None,
@@ -120,6 +121,7 @@ async fn erased(ctx: &mut Ctx, d: &Delivered) -> HandlerResult {
         .execute(&mut *ctx.tx())
         .await?
         .rows_affected();
+    let contact = crate::contact::forget(ctx.tx(), e.user_id).await?;
     let inviter = e.user_id.to_string();
     let invited = sqlx::query!(
         "UPDATE messages SET inviter = NULL WHERE inviter = $1",
@@ -130,6 +132,7 @@ async fn erased(ctx: &mut Ctx, d: &Delivered) -> HandlerResult {
     .rows_affected();
     Ok(Outcome::done_with(json!({
         "messages": messages,
+        "contact": contact,
         "preferences": preferences,
         "invitations_unnamed": invited,
     })))

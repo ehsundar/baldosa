@@ -1,6 +1,7 @@
 //! The admin area (`tiles/docs/api.md` §3.1): admin only (403 for members), served to every platform.
 
 pub mod audit;
+pub mod hide;
 pub mod reports;
 pub mod users;
 pub mod wallet;

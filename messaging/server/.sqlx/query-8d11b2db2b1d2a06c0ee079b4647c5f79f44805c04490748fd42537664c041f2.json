@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO inbox_items (id, message_id, user_id, app, title, body, link, category, before_sign_in)\n         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9 WHERE $10\n         ON CONFLICT (message_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8d11b2db2b1d2a06c0ee079b4647c5f79f44805c04490748fd42537664c041f2"
+}

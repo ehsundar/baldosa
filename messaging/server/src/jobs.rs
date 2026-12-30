@@ -13,6 +13,7 @@
 //! | `copy-check` | `cms.document.*` | [`crate::cms::copy_check`]: stores each copy revision, valid or refused |
 //! | `dispatch-status` | `messaging.provider.event` | [`crate::hooks::dispatch_status`]: delivered, bounced, complained; suppressions |
 //! | `provider-events-prune` | `messaging.provider_events.prune` (schedule, every `limits.messaging.provider_events_prune_secs`) | [`prune_provider_events`] |
+//! | `contact-prune` | `messaging.contact.prune` (schedule, every `limits.messaging.contact.prune_secs`) | [`prune_contact`] |
 //! | `idempotency-sweep` | `messaging.idempotency.sweep` (schedule, every `limits.api.idempotency_sweep_secs`) | [`sweep_idempotency`] |
 
 use std::{sync::Arc, time::Duration};
@@ -31,6 +32,7 @@ use crate::{
 };
 
 pub const IDEMPOTENCY_SWEEP: &str = "messaging.idempotency.sweep";
+pub const CONTACT_PRUNE: &str = "messaging.contact.prune";
 pub const PROVIDER_EVENTS_PRUNE: &str = "messaging.provider_events.prune";
 
 /// What handlers share.
@@ -121,6 +123,14 @@ pub async fn build(pool: PgPool, services: Services) -> Result<Bus, bus::Error> 
             config.limits.messaging.provider_events_prune_secs,
         )),
     )
+    .subscribe("contact-prune", CONTACT_PRUNE, prune_contact)
+    .schedule(
+        "contact-prune",
+        CONTACT_PRUNE,
+        Every(Duration::from_secs(
+            config.limits.messaging.contact.prune_secs,
+        )),
+    )
     .subscribe("people-sync", "identity.user.*", people::people_sync)
     .subscribe("idempotency-sweep", IDEMPOTENCY_SWEEP, sweep_idempotency)
     .schedule(
@@ -141,15 +151,37 @@ pub async fn sweep_idempotency(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     Ok(Outcome::done_with(json!({ "deleted": n })))
 }
 
-/// `messaging.provider_events.prune`: deletes provider events older than `limits.messaging.provider_events_days`.
+/// `messaging.contact.prune`: deletes what people wrote to us longer than `limits.messaging.contact.keep_days` ago.
+pub async fn prune_contact(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
+    let days = services(ctx)?.config.limits.messaging.contact.keep_days;
+    let n = crate::contact::prune(ctx.tx(), days).await?;
+    Ok(Outcome::done_with(json!({ "deleted": n })))
+}
+
+/// `messaging.provider_events.prune`: deletes provider events older than `limits.messaging.provider_events_days`, and
+/// messages that went to an address longer than `limits.messaging.address_messages_days` ago (nobody's erasure finds
+/// them: they belong to no person).
 pub async fn prune_provider_events(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
-    let days = services(ctx)?.config.limits.messaging.provider_events_days;
+    let limits = &services(ctx)?.config.limits.messaging;
+    let (days, address_days) = (limits.provider_events_days, limits.address_messages_days);
     let n = sqlx::query!(
         "DELETE FROM provider_events WHERE received_at < now() - make_interval(days => $1)",
         i32::try_from(days).unwrap_or(i32::MAX)
     )
-    .execute(ctx.tx())
+    .execute(&mut *ctx.tx())
     .await?
     .rows_affected();
-    Ok(Outcome::done_with(json!({ "deleted": n })))
+    // A planned message to a person always has an inbox item; an address has no inbox.
+    let messages = sqlx::query!(
+        "DELETE FROM messages m
+          WHERE m.status = 'planned' AND m.planned_at < now() - make_interval(days => $1)
+            AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.message_id = m.id)",
+        i32::try_from(address_days).unwrap_or(i32::MAX)
+    )
+    .execute(&mut *ctx.tx())
+    .await?
+    .rows_affected();
+    Ok(Outcome::done_with(
+        json!({ "deleted": n, "messages": messages }),
+    ))
 }

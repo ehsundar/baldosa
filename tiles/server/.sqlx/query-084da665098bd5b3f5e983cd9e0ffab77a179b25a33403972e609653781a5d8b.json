@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE images SET unreferenced_since = '2000-01-01T00:00:00Z'\n          WHERE owner_id = $1 AND unreferenced_since IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "084da665098bd5b3f5e983cd9e0ffab77a179b25a33403972e609653781a5d8b"
+}

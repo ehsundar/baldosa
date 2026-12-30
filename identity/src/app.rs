@@ -14,6 +14,7 @@ use tower_http::{limit::RequestBodyLimitLayer, trace::TraceLayer};
 use crate::{
     admin,
     config::Config,
+    email,
     gateway::{self, VerifyCache},
     google::GoogleExchange,
     internal, oauth,
@@ -64,6 +65,9 @@ pub fn public_router(state: AppState) -> Router {
         .route("/auth/web.js", get(web::script))
         .route("/auth/google/start", get(web::google_start))
         .route("/auth/google/callback", get(web::google_callback))
+        .route("/auth/email", get(email::start).post(email::send))
+        .route("/auth/email/code", post(email::code))
+        .route("/auth/email/open", get(email::open).post(email::finish))
         .route("/auth/dev", post(web::dev_sign_in))
         .route("/auth/logout", post(web::logout))
         .route("/auth/session", get(web::session))
@@ -98,7 +102,12 @@ pub fn internal_router(state: AppState) -> Router {
             "/internal/users",
             get(internal::list_people).post(internal::create_person),
         )
-        .route("/internal/users/{id}", get(internal::user))
+        .route(
+            "/internal/users/{id}",
+            get(internal::user)
+                .patch(internal::rename)
+                .delete(internal::delete_account),
+        )
         .route("/internal/sessions", post(internal::create_session))
         .route(
             "/internal/sessions/{id}",
@@ -188,6 +197,10 @@ pub enum PageError {
     BadRequest(String),
     #[error("This sign-in has expired. Go back to the app and try again.")]
     Expired,
+    #[error(
+        "This link was used already, or it is too old. Go back to the app and ask for another."
+    )]
+    LinkUsed,
     #[error("Your account is suspended.")]
     Suspended,
     #[error("{0}")]
@@ -213,7 +226,7 @@ impl From<getrandom::Error> for PageError {
 impl IntoResponse for PageError {
     fn into_response(self) -> Response {
         let status = match &self {
-            Self::BadRequest(_) | Self::Expired => StatusCode::BAD_REQUEST,
+            Self::BadRequest(_) | Self::Expired | Self::LinkUsed => StatusCode::BAD_REQUEST,
             Self::Suspended | Self::Forbidden => StatusCode::FORBIDDEN,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal(e) => {
@@ -264,10 +277,10 @@ pub fn html_headers() -> [(header::HeaderName, HeaderValue); 5] {
     ))
 }
 
-/// Headers of the two pages that run `/auth/web.js` (and nothing else).
+/// Headers of the pages that run `/auth/web.js` (and nothing else).
 pub fn script_page_headers() -> [(header::HeaderName, HeaderValue); 5] {
     page_headers(HeaderValue::from_static(
-        "default-src 'none'; img-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; img-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     ))
 }
 
@@ -316,10 +329,17 @@ pub fn page(title: &str, body: &str) -> String {
   a.button, button {{ display: block; text-align: center; padding: .7rem 1rem; border-radius: .75rem; border: 0;
     background: #D4B26A; color: #0B1310; text-decoration: none; font: inherit; font-weight: 500; cursor: pointer; width: 100%; box-sizing: border-box; }}
   a.button:hover, button:hover {{ background: #E3C47E; }}
+  a.button.second {{ background: #1F2A24; color: #ECE4D0; }}
+  a.button.second:hover {{ background: #2A3730; }}
   a {{ color: #D4B26A; }}
   :focus-visible {{ outline: 2px solid #E3C47E; outline-offset: 2px; }}
   input {{ font: inherit; color: inherit; background: #1F2A24; padding: .6rem .8rem; border-radius: .6rem; border: 1px solid #8A7A4E; width: 100%; box-sizing: border-box; margin-bottom: .5rem; }}
   ::placeholder {{ color: #A4A193; opacity: 1; }}
+  label {{ display: block; margin: 1.25rem 0 .375rem; font-weight: 500; }}
+  button.plain {{ background: none; color: #ECE4D0; margin-top: .5rem; }}
+  button.plain:hover {{ background: #1F2A24; }}
+  button:disabled {{ opacity: .5; cursor: default; }}
+  .problem {{ color: #F0A08C; }}
   .muted {{ color: #A4A193; font-size: .875rem; }}
 </style>
 </head>

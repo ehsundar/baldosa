@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE admin_audit\n            SET subject_email = CASE WHEN subject_id = $1 THEN 'deleted account' ELSE subject_email END,\n                actor_email   = CASE WHEN actor_id = $1 THEN 'deleted account' ELSE actor_email END\n          WHERE subject_id = $1 OR actor_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8084e36297796702a981149693dc51a5a710a8f738e7e4a7673f84ba49147c9e"
+}

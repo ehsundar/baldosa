@@ -1,23 +1,26 @@
-//! Member reports about listings (migration 0010) and the admin queue.
+//! Reports about listings (migrations 0010 and 0032) and the admin queue.
 
 use sqlx::PgExecutor;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// Files a report; `false` when the member already has an open report on the listing.
+/// Files a report; `false` when the member already has an open report on the listing. Without a member
+/// (`None`) every report is a new one.
 pub async fn insert(
     db: impl PgExecutor<'_>,
     id: Uuid,
     listing: Uuid,
-    reporter: Uuid,
+    reporter: Option<Uuid>,
+    kind: &str,
     reason: &str,
 ) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query!(
-        "INSERT INTO reports (id, listing_id, reporter_id, reason) VALUES ($1, $2, $3, $4)
+        "INSERT INTO reports (id, listing_id, reporter_id, kind, reason) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (listing_id, reporter_id) WHERE status = 'open' DO NOTHING",
         id,
         listing,
         reporter,
+        kind,
         reason
     )
     .execute(db)
@@ -36,8 +39,11 @@ pub struct Report {
     pub listing_moderation: String,
     pub owner_id: Uuid,
     pub owner_name: String,
-    pub reporter_id: Uuid,
+    /// `None`: somebody who was not signed in.
+    pub reporter_id: Option<Uuid>,
     pub reporter_name: String,
+    /// What is wrong with it ([`crate::ui::screens::report::KINDS`]), and what they added.
+    pub kind: String,
     pub reason: String,
     /// `open` · `resolved`.
     pub status: String,
@@ -55,7 +61,9 @@ pub async fn open(
         Report,
         r#"SELECT r.id, r.listing_id, l.title AS listing_title, l.moderation AS listing_moderation,
                   l.owner_id, coalesce(o.display_name, 'Member') AS "owner_name!", r.reporter_id,
-                  coalesce(u.display_name, 'Member') AS "reporter_name!", r.reason, r.status, r.created_at, r.resolved_at
+                  CASE WHEN r.reporter_id IS NULL THEN 'Somebody who was not signed in'
+                       ELSE coalesce(u.display_name, 'Member') END AS "reporter_name!",
+                  r.kind, r.reason, r.status, r.created_at, r.resolved_at
            FROM reports r
            JOIN listings l ON l.id = r.listing_id
            LEFT JOIN people o ON o.id = l.owner_id
@@ -74,7 +82,9 @@ pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Report>, sq
         Report,
         r#"SELECT r.id, r.listing_id, l.title AS listing_title, l.moderation AS listing_moderation,
                   l.owner_id, coalesce(o.display_name, 'Member') AS "owner_name!", r.reporter_id,
-                  coalesce(u.display_name, 'Member') AS "reporter_name!", r.reason, r.status, r.created_at, r.resolved_at
+                  CASE WHEN r.reporter_id IS NULL THEN 'Somebody who was not signed in'
+                       ELSE coalesce(u.display_name, 'Member') END AS "reporter_name!",
+                  r.kind, r.reason, r.status, r.created_at, r.resolved_at
            FROM reports r
            JOIN listings l ON l.id = r.listing_id
            LEFT JOIN people o ON o.id = l.owner_id

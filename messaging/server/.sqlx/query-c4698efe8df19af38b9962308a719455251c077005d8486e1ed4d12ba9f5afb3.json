@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE messages SET status = 'planned', planned_at = now(), copy_document = $2, copy_rev = $3,\n                address = CASE WHEN $4 THEN address END,\n                params = CASE WHEN $4 OR address IS NULL THEN params ELSE '{}' END\n          WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c4698efe8df19af38b9962308a719455251c077005d8486e1ed4d12ba9f5afb3"
+}

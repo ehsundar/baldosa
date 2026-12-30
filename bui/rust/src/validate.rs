@@ -167,12 +167,21 @@ pub fn check_pattern(pattern: &str) -> Result<regex::Regex, String> {
     regex::Regex::new(pattern).map_err(|e| format!("pattern {pattern:?} does not compile: {e}"))
 }
 
+/// What an empty input says. A label that is a question ("What's wrong with it?") is answered.
+fn missing(label: &str) -> String {
+    if label.ends_with('?') {
+        "Please answer this one.".to_owned()
+    } else {
+        format!("{label} is required.")
+    }
+}
+
 /// Applies declarative text rules to a submitted value. Lengths count Unicode code points.
 /// Messages are British English and name the field and the cap (`tiles/docs/limits.md` §1).
 pub fn check_text(rules: &TextRules, label: &str, value: &str) -> Result<(), String> {
     if value.is_empty() {
         return if rules.required {
-            Err(format!("{label} is required."))
+            Err(missing(label))
         } else {
             Ok(())
         };
@@ -257,10 +266,8 @@ fn check_input<'a>(c: &'a Component, values: &Params) -> Option<(&'a str, String
             .map(|m| (f.name.as_str(), m)),
         Component::Choice(f) => {
             let err = match values.get(&f.name) {
-                None => f.required.then(|| format!("{} is required.", f.label)),
-                Some(FormValue::Text(v)) if v.is_empty() => {
-                    f.required.then(|| format!("{} is required.", f.label))
-                }
+                None => f.required.then(|| missing(&f.label)),
+                Some(FormValue::Text(v)) if v.is_empty() => f.required.then(|| missing(&f.label)),
                 Some(FormValue::Text(v)) => (!f.options.iter().any(|o| &o.value == v))
                     .then(|| format!("Choose one of the options for {}.", f.label)),
                 Some(_) => Some(wrong_type(&f.label)),
@@ -289,9 +296,9 @@ fn check_input<'a>(c: &'a Component, values: &Params) -> Option<(&'a str, String
         Component::Native(n) => match &n.island {
             Island::ColourPicker(p) => {
                 let err = match values.get(&p.name) {
-                    None => p.required.then(|| format!("{} is required.", p.label)),
+                    None => p.required.then(|| missing(&p.label)),
                     Some(FormValue::Text(v)) if v.is_empty() => {
-                        p.required.then(|| format!("{} is required.", p.label))
+                        p.required.then(|| missing(&p.label))
                     }
                     Some(FormValue::Text(v)) => Colour::parse(v)
                         .is_none()
@@ -755,7 +762,12 @@ impl<'p> Validator<'p> {
                 }
             }
             Component::Text(_) | Component::Spacer(_) | Component::Divider(_) => {}
-            Component::VStack(_) | Component::HStack(_) | Component::Section(_) => {}
+            Component::Section(s) => {
+                if s.folded && s.title.is_none() {
+                    self.issue(path, "a folded section needs a title");
+                }
+            }
+            Component::VStack(_) | Component::HStack(_) => {}
             Component::RichText(t) => {
                 for (i, s) in t.spans.iter().enumerate() {
                     if let Some(a) = &s.link {
@@ -824,7 +836,16 @@ impl<'p> Validator<'p> {
                     }
                 }
             }
-            Component::Toggle(_) | Component::Hidden(_) => {}
+            Component::Toggle(t) => {
+                if let Some(a) = &t.on_change {
+                    let p = format!("{path}.on_change");
+                    if !matches!(a, Action::Submit { .. }) {
+                        self.issue(&p, "a toggle's on_change is a submit");
+                    }
+                    self.action(&p, a, form);
+                }
+            }
+            Component::Hidden(_) => {}
             Component::Stepper(s) => {
                 if s.step <= 0 || s.min > s.max || s.value < s.min || s.value > s.max {
                     self.issue(path, "stepper needs step > 0 and min ≤ value ≤ max");
@@ -1062,6 +1083,10 @@ mod tests {
         assert_eq!(
             check_text(&rules, "Title", ""),
             Err("Title is required.".into())
+        );
+        assert_eq!(
+            check_text(&rules, "What is it?", ""),
+            Err("Please answer this one.".into())
         );
         assert_eq!(
             check_text(&rules, "Title", "a"),

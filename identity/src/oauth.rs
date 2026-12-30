@@ -27,6 +27,9 @@ pub struct AuthorizeQuery {
     #[serde(default)]
     pub app: Option<String>,
     pub redirect_uri: String,
+    /// Straight to one way of signing in (`google`, `email`), where the app offers it.
+    #[serde(default)]
+    pub method: Option<String>,
     #[serde(default)]
     pub response_type: Option<String>,
     #[serde(default)]
@@ -86,7 +89,7 @@ pub async fn authorize(
         client_state,
         code_challenge: challenge,
     };
-    start_flow(&state, app, &flow).await
+    start_flow(&state, app, &flow, q.method.as_deref()).await
 }
 
 #[derive(Debug, Deserialize)]
@@ -216,12 +219,13 @@ async fn token_inner(
                     user_agent: meta.user_agent.as_deref(),
                     ip: meta.ip.as_deref(),
                     expires_at,
+                    everyday: c.everyday,
                 },
                 limits.sessions_per_user,
             )
             .await?;
             tx.commit().await?;
-            repo::live_session_by_id(&state.db, id)
+            repo::live_session_by_id(&state.db, id, &config.default_roles)
                 .await?
                 .ok_or(TokenError::Grant("account unavailable"))?
         }
@@ -237,6 +241,7 @@ async fn token_inner(
                 &refresh_hash,
                 expires_at,
                 limits.refresh_reuse_grace_secs,
+                &config.default_roles,
             )
             .await?
             {

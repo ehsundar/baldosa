@@ -232,7 +232,21 @@ pub async fn apply_saved(
     .await?;
     match (was_hidden, now_hidden) {
         (false, true) => outbox::listing_hidden(q, conn, d.document_id).await?,
-        (true, false) => outbox::listing_unhidden(q, conn, d.document_id).await?,
+        (true, false) => {
+            // It is on the wall again, so its tile's days run again, whoever had hidden it.
+            if let Some(live) =
+                crate::repo::rentals::lock_live_of_listing(&mut *conn, d.document_id).await?
+            {
+                crate::repo::rentals::resume(&mut *conn, live.id).await?;
+            }
+            sqlx::query!(
+                "UPDATE listings SET hidden_reason = NULL WHERE id = $1",
+                d.document_id
+            )
+            .execute(&mut *conn)
+            .await?;
+            outbox::listing_unhidden(q, conn, d.document_id).await?
+        }
         _ => outbox::listing_edited(q, conn, d.document_id).await?,
     };
     Ok(Applied::Projected { render })
@@ -256,6 +270,9 @@ pub async fn apply_deleted(
         return Ok(false);
     }
     outbox::withdraw_listings(q, conn, &[id]).await?;
+    if let Some(live) = crate::repo::rentals::lock_live_of_listing(&mut *conn, id).await? {
+        crate::repo::rentals::resume(&mut *conn, live.id).await?;
+    }
     let tiles = sqlx::query!(
         "UPDATE rentals SET listing_id = NULL WHERE listing_id = $1 RETURNING x, y",
         id

@@ -38,6 +38,16 @@ pub static ROUTES: &[ScreenRoute] = &[
         build: me::build,
     },
     ScreenRoute {
+        pattern: me::NAME_ROUTE,
+        access: Access::Member,
+        build: me::build_name,
+    },
+    ScreenRoute {
+        pattern: me::DELETE_ROUTE,
+        access: Access::Member,
+        build: me::build_delete,
+    },
+    ScreenRoute {
         pattern: "/me/tiles",
         access: Access::Member,
         build: my_tiles::build,
@@ -59,7 +69,7 @@ pub static ROUTES: &[ScreenRoute] = &[
     },
     ScreenRoute {
         pattern: "/report/{listing_id}",
-        access: Access::Member,
+        access: Access::Public,
         build: report::build,
     },
     ScreenRoute {
@@ -86,6 +96,11 @@ pub static ROUTES: &[ScreenRoute] = &[
         pattern: "/admin/wallet",
         access: Access::Admin,
         build: admin::wallet::build,
+    },
+    ScreenRoute {
+        pattern: "/admin/listings/{id}/hide",
+        access: Access::Admin,
+        build: admin::hide::build,
     },
     ScreenRoute {
         pattern: "/admin/reports",

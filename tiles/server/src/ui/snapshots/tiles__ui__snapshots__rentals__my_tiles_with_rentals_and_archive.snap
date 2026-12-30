@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(my_tiles::screen(&config(), &tiles, &archived, None, NOW))"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "my_tiles",
   "route": "/me/tiles",
   "title": "My tiles",
@@ -42,6 +42,40 @@ expression: "checked(my_tiles::screen(&config(), &tiles, &archived, None, NOW))"
               "action": {
                 "type": "navigate",
                 "route": "/rent/0/0"
+              }
+            }
+          ],
+          "tone": "danger"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Off the wall",
+      "children": [
+        {
+          "type": "card",
+          "children": [
+            {
+              "type": "row",
+              "title": "Taken off by us",
+              "subtitle": "We took it off the wall. Its days are paused.",
+              "leading": {
+                "type": "icon",
+                "icon": "grid"
+              },
+              "action": {
+                "type": "navigate",
+                "route": "/tile/7/8"
+              }
+            },
+            {
+              "type": "button",
+              "label": "See why",
+              "style": "secondary",
+              "action": {
+                "type": "navigate",
+                "route": "/tile/7/8"
               }
             }
           ],

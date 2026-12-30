@@ -1,12 +1,12 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(report::screen(&config(), id(500), \"Ana's bakery\"))"
+expression: "checked(report::screen(&config(), id(500)))"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "report",
   "route": "/report/01930000-0000-7000-8000-0000000001f4",
-  "title": "Report listing",
+  "title": "Report a picture",
   "presentation": "sheet",
   "detents": [
     "medium",
@@ -14,24 +14,45 @@ expression: "checked(report::screen(&config(), id(500), \"Ana's bakery\"))"
   ],
   "body": [
     {
-      "type": "text",
-      "text": "Reporting “Ana's bakery”.",
-      "style": "body",
-      "tone": "default"
-    },
-    {
       "type": "form",
       "id": "report",
       "children": [
         {
+          "type": "choice",
+          "name": "kind",
+          "label": "What’s wrong with it?",
+          "options": [
+            {
+              "value": "hateful",
+              "label": "It’s hateful or violent"
+            },
+            {
+              "value": "sexual",
+              "label": "It’s sexual"
+            },
+            {
+              "value": "scam",
+              "label": "It’s a scam or spam"
+            },
+            {
+              "value": "not_theirs",
+              "label": "It shows me or my work without asking"
+            },
+            {
+              "value": "other",
+              "label": "Something else"
+            }
+          ],
+          "style": "list",
+          "required": true
+        },
+        {
           "type": "text_area",
           "name": "reason",
-          "label": "What is wrong with it?",
-          "placeholder": "Spam, something offensive, a broken link…",
-          "lines": 5,
+          "label": "Anything to add?",
+          "lines": 3,
           "keyboard": "text",
           "autocapitalise": "sentences",
-          "required": true,
           "max_len": 1000
         },
         {
@@ -51,7 +72,7 @@ expression: "checked(report::screen(&config(), id(500), \"Ana's bakery\"))"
       "route": "/pages/blocks/report-policy",
       "fallback": {
         "type": "text",
-        "text": "An admin reads every report. The owner is not told who reported.",
+        "text": "A person looks at every report. The owner is never told who sent it.",
         "style": "caption",
         "tone": "secondary"
       }
@@ -66,8 +87,7 @@ expression: "checked(report::screen(&config(), id(500), \"Ana's bakery\"))"
         "type": "submit",
         "action_id": "listing.report",
         "form": "report"
-      },
-      "icon": "flag"
+      }
     }
   ]
 }

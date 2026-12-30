@@ -32,6 +32,8 @@ pub enum Environment {
 pub struct Config {
     pub environment: Environment,
     pub dev_auth: bool,
+    /// Whether apps may offer a sign-in link by email (ADR-0069); it needs messaging.
+    pub email_sign_in: bool,
     pub server: ServerConfig,
     pub database: DatabaseConfig,
     pub google: GoogleConfig,
@@ -88,6 +90,8 @@ pub struct ServerConfig {
     pub bind: String,
     pub internal_bind: String,
     pub public_origin: String,
+    /// Stands in for `public_origin` in emails when that is not https (development).
+    pub links_origin: String,
     pub client_ip_header: String,
 }
 
@@ -176,6 +180,14 @@ pub struct Limits {
     pub admin_recent: i64,
     pub admin_search_max: usize,
     pub admin_screen_bytes: usize,
+    /// How long a sign-in link and its code work (ADR-0069).
+    pub email_link_ttl_secs: i64,
+    /// Before the same sign-in may ask for another email.
+    pub email_resend_secs: i64,
+    /// Codes that may be typed in one sign-in.
+    pub email_code_tries: i32,
+    pub emails_per_address_per_day: i64,
+    pub emails_per_place_per_day: i64,
     /// People one app may create before they sign in, per rolling day (ADR-0031).
     pub people_created_per_app_per_day: i64,
     /// Largest page of `GET /internal/users`.
@@ -206,6 +218,10 @@ pub struct AppConfig {
     /// May page through people's ids (`GET /internal/users`), for audiences.
     #[serde(default)]
     pub list_people: bool,
+    /// May change a person's name and delete their account (`PATCH`, `DELETE /internal/users/{id}`, ADR-0070): the
+    /// app is trusted to have asked the person.
+    #[serde(default)]
+    pub manage_people: bool,
     /// May open sessions for people on devices that cannot sign in themselves (`POST /internal/sessions`,
     /// ADR-0049): the app is trusted to have asked the person.
     #[serde(default)]
@@ -236,6 +252,7 @@ impl std::fmt::Debug for AppConfig {
             .field("api", &self.api)
             .field("create_people", &self.create_people)
             .field("list_people", &self.list_people)
+            .field("manage_people", &self.manage_people)
             .field("device_sessions", &self.device_sessions)
             .field("device_permissions", &self.device_permissions)
             .finish_non_exhaustive()
@@ -282,6 +299,15 @@ impl Config {
         self.server.public_origin.starts_with("https://")
     }
 
+    /// Where the links in emails start: the issuer, unless development has no https one.
+    pub fn links_base(&self) -> String {
+        if self.server.public_origin.starts_with("https://") {
+            self.issuer()
+        } else {
+            format!("{}/auth", self.server.links_origin)
+        }
+    }
+
     /// The token issuer: `<public_origin>/auth`.
     pub fn issuer(&self) -> String {
         format!("{}/auth", self.server.public_origin)
@@ -302,6 +328,7 @@ impl Config {
             .iter()
             .filter_map(|m| match m.as_str() {
                 "google" if self.google.is_configured() => Some("google"),
+                "email" if self.email_sign_in => Some("email"),
                 "dev" if self.dev_auth => Some("dev"),
                 _ => None,
             })
@@ -411,7 +438,7 @@ impl Config {
                 return invalid(format!("apps.{id}.api must look like /path"));
             }
             for m in &app.sign_in_methods {
-                if m != "google" && m != "dev" {
+                if !matches!(m.as_str(), "google" | "email" | "dev") {
                     return invalid(format!("apps.{id}: unknown sign-in method {m:?}"));
                 }
             }
@@ -424,6 +451,17 @@ impl Config {
         if self.people.never_signed_in_erase_days < 0 || self.people.erase_interval_secs == 0 {
             return invalid(
                 "people.never_signed_in_erase_days must be ≥ 0 and erase_interval_secs > 0".into(),
+            );
+        }
+        let l = &self.limits;
+        if l.email_link_ttl_secs < 60
+            || l.email_resend_secs < 0
+            || l.email_code_tries < 1
+            || l.emails_per_address_per_day < 1
+            || l.emails_per_place_per_day < 1
+        {
+            return invalid(
+                "limits.email_*: a link lasts a minute at least, and each cap is at least 1".into(),
             );
         }
         if self.limits.people_created_per_app_per_day < 0 || self.limits.internal_users_page < 1 {
@@ -492,11 +530,14 @@ mod tests {
     fn defaults_load_and_offer_no_method_until_configured() {
         let mut c = Config::defaults().unwrap();
         let app = c.app("tiles").unwrap().clone();
+        assert_eq!(c.methods_for(&app), vec!["email"]);
+        c.email_sign_in = false;
         assert!(c.methods_for(&app).is_empty());
+        c.email_sign_in = true;
         c.dev_auth = true;
         c.google.client_id = "id".into();
         c.google.client_secret = "secret".into();
-        assert_eq!(c.methods_for(&app), vec!["google", "dev"]);
+        assert_eq!(c.methods_for(&app), vec!["google", "email", "dev"]);
         assert_eq!(c.issuer(), "http://localhost:8000/auth");
     }
 

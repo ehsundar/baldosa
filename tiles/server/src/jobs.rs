@@ -50,7 +50,7 @@ use crate::{
 
 /// Moves ended rentals into their grace window and expires those past it.
 pub const RENTALS_SWEEP: &str = "tiles.rentals.sweep";
-/// Asks messaging to remind renters whose paid period ends soon (`tiles.rental-expiring`).
+/// Asks messaging to remind renters whose paid period ends soon (`tiles.comes-down`).
 pub const RENTALS_REMIND: &str = "tiles.rentals.remind";
 /// Deletes action results older than `limits.api.idempotency_ttl_secs`.
 pub const IDEMPOTENCY_SWEEP: &str = "tiles.idempotency.sweep";
@@ -187,7 +187,10 @@ pub async fn remind_rentals(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
         .state::<Arc<Config>>()
         .cloned()
         .ok_or_else(|| HandlerError::fatal("the bus was built without the configuration"))?;
-    let requests = rentals::remind(ctx.tx(), &config, OffsetDateTime::now_utc()).await?;
+    let client = StoreClient::new(&config);
+    let requests = rentals::remind(ctx.tx(), &config, &client, OffsetDateTime::now_utc())
+        .await
+        .map_err(HandlerError::retry)?;
     let reminded = requests.len();
     for m in requests {
         ctx.publish(m).await?;

@@ -13,6 +13,7 @@
 //! fails, and its transaction rolls back (its hold is released). Prices and every rental rule stay
 //! here.
 
+use anyhow::Context as _;
 use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 use tiles_core::{
@@ -24,7 +25,7 @@ use uuid::Uuid;
 
 use crate::{
     config::Config,
-    events,
+    events, mail,
     outbox::{self, Queued},
     publisher::Queue,
     repo::{
@@ -305,7 +306,7 @@ async fn take_listing(
     if old.end > now {
         return Err(RentError::ListingInUse { x: old.x, y: old.y });
     }
-    repo::set_listing(&mut *conn, old.id, None).await?;
+    repo::set_listing(conn, old.id, None).await?;
     Ok(Some((old.x, old.y)))
 }
 
@@ -510,6 +511,7 @@ async fn create_tx(
         price,
         hold_id: hold.filter(|_| pass.is_none()).map(|h| h.hold_id),
     };
+    let first = !repo::had_any(&mut *tx, user).await?;
     match repo::insert(&mut *tx, &rental).await {
         Ok(()) => {}
         Err(e) if sqlstate(&e).as_deref() == Some(EXCLUSION_VIOLATION) => {
@@ -540,6 +542,17 @@ async fn create_tx(
             &mut tx, config, h, &ns, user, rental.id, "rent", price, req.days,
         )
         .await?;
+    }
+    if first && let Some(l) = req.listing {
+        let shown = listings::get(&mut *tx, l).await?;
+        let tile = mail::Tile {
+            x,
+            y,
+            name: shown.as_ref().map(|l| l.title.as_str()),
+            picture: listings::picture(&mut *tx, l).await?,
+        };
+        let message = mail::first_up(config, user, rental.id, tile, rental.end);
+        events::send(&mut tx, &config.limits.bus, message).await?;
     }
     let mut tiles = vec![(x, y)];
     tiles.extend(moved_from);
@@ -1041,6 +1054,27 @@ async fn take_down_once(
     Ok(Some(TakenDown { rental: r, queued }))
 }
 
+/// Takes every tile of `user` down, in the caller's transaction (their account is gone); how many.
+pub async fn take_down_all(
+    q: &Queue,
+    limits: &bus::Limits,
+    conn: &mut sqlx::PgConnection,
+    user: Uuid,
+) -> Result<usize, sqlx::Error> {
+    members::lock(conn, user).await?;
+    let live = repo::lock_live_of(conn, user).await?;
+    for r in &live {
+        repo::cancel(&mut *conn, r.id).await?;
+        ended_event(conn, limits, r, "cancelled").await?;
+    }
+    let listings: Vec<Uuid> = live.iter().filter_map(|r| r.listing_id).collect();
+    let tiles: Vec<(i32, i32)> = live.iter().map(|r| (r.x, r.y)).collect();
+    if !tiles.is_empty() {
+        outbox::rental_changed(q, conn, &listings, &tiles).await?;
+    }
+    Ok(live.len())
+}
+
 fn paid_with_name(p: PayWith) -> &'static str {
     match p {
         PayWith::Coins => "coins",
@@ -1048,19 +1082,18 @@ fn paid_with_name(p: PayWith) -> &'static str {
     }
 }
 
-/// The longest `ad_title` the reminder's template takes (`tiles.rental-expiring`).
-const REMINDER_AD_TITLE_CHARS: usize = 60;
-
 /// One pass of the `rentals-remind` schedule at `now`, in the caller's transaction: marks the rentals
 /// whose paid period ends within `limits.rentals.expiry_reminder_secs` as reminded of that end
-/// ([`repo::remind`]) and returns one `tiles.rental-expiring` request per rental, for the caller to
-/// publish in the same transaction as `tiles.messaging.request`, which messaging takes from the bus. A renewal moves the end, so
-/// the renter is reminded again before the new one.
+/// ([`repo::remind`]) and returns one message per rental ([`mail::comes_down`]), for the caller to publish in
+/// the same transaction. It says what the renter's coins can do, so a wallet that does not answer fails the
+/// pass, and the next one tries again. A renewal moves the end, so the renter is reminded again before the
+/// new one.
 pub async fn remind(
     conn: &mut PgConnection,
     config: &Config,
+    client: &StoreClient,
     now: OffsetDateTime,
-) -> Result<Vec<bus::Message>, sqlx::Error> {
+) -> anyhow::Result<Vec<bus::Message>> {
     let limits = &config.limits.rentals;
     let due = repo::remind(
         conn,
@@ -1069,42 +1102,29 @@ pub async fn remind(
         i64::from(limits.reminders_per_pass),
     )
     .await?;
-    Ok(due.into_iter().map(|r| reminder(config, &r)).collect())
-}
-
-/// The `tiles.rental-expiring` request for `r`, correlated with the rental.
-fn reminder(config: &Config, r: &repo::Reminder) -> bus::Message {
-    let ends_at = r
-        .ends_at
-        .format(&time::format_description::well_known::Rfc3339)
-        .unwrap_or_default();
-    let mut params = serde_json::Map::new();
-    params.insert("x".into(), json!(r.x));
-    params.insert("y".into(), json!(r.y));
-    params.insert("ends_at".into(), json!(ends_at));
-    params.insert("grace_days".into(), json!(config.pricing.grace_days));
-    params.insert(
-        "tile_url".into(),
-        json!(config.messaging.tile_url(r.x, r.y)),
-    );
-    if let Some(title) = r
-        .ad_title
-        .as_deref()
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-    {
-        let title: String = title.chars().take(REMINDER_AD_TITLE_CHARS).collect();
-        params.insert("ad_title".into(), json!(title));
+    let mut out = Vec::with_capacity(due.len());
+    for r in due {
+        let balance = client
+            .balance(r.renter_id)
+            .await
+            .context("the renter's coins")?;
+        let tile = mail::Tile {
+            x: r.x,
+            y: r.y,
+            name: r.ad_title.as_deref(),
+            picture: r.image_id,
+        };
+        out.push(mail::comes_down(
+            config,
+            r.renter_id,
+            r.id,
+            tile,
+            r.ends_at,
+            balance,
+        ));
     }
-    messaging_client::request(
-        crate::db::SCHEMA,
-        &messaging_client::MessageRequest::new(TEMPLATE_RENTAL_EXPIRING, vec![r.renter_id], params)
-            .correlation(r.id),
-    )
+    Ok(out)
 }
-
-/// The message template of the rental reminder.
-pub const TEMPLATE_RENTAL_EXPIRING: &str = "tiles.rental-expiring";
 
 /// What one sweep did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -1780,6 +1780,7 @@ dependencies = [
  "http-body-util",
  "jsonwebtoken",
  "kit",
+ "messaging-client",
  "reqwest",
  "serde",
  "serde_json",

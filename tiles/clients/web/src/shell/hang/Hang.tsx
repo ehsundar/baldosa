@@ -449,11 +449,21 @@ function SignIn({ flow, leaving }: { flow: HangFlow; leaving: boolean }) {
           size="lg"
           aria-busy={leaving}
           onClick={() => {
-            void flow.leave();
+            void flow.leave('google');
           }}
         >
           <GoogleMark />
           Continue with Google
+        </Button>
+        <Button
+          size="lg"
+          variant="secondary"
+          onClick={() => {
+            void flow.leave('email');
+          }}
+        >
+          <BuiIcon icon="mail" />
+          Email me a link
         </Button>
         <Button
           variant="quiet"

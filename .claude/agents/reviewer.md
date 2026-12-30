@@ -21,7 +21,8 @@ Look for, in this order:
    order, published in the transaction that warrants them. The public bucket: objects before the references to them.
    Migrations: run on the data that production has, and with the old binary still running.
 3. **Security.** A permission on every action, checked on the server; no reads across app schemas; no secret, token or
-   personal data in code, logs, tests or docs (the repository is public); no cookies; input checked where it comes in.
+   personal data in code, logs, tests or docs (the repository is public); no cookies; input checked where it comes in;
+   what an app keeps about people goes when `identity.user.erased` arrives (ADR-0070).
 4. **The rules of `CLAUDE.md`** that a tool does not check: caps outside `[limits]`, business logic in a client, a
    queue or loop beside the bus, copy that belongs to the CMS, a product label where a code name belongs.
 5. **Tests** of the new behaviour, at the right level. Would they fail if the change were wrong?

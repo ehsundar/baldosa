@@ -26,8 +26,8 @@ import { Switch } from '../components/ui/switch';
 import { Textarea } from '../components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group';
 import { checkChoice, checkStepper, checkText, codePointLength } from '../protocol/validate';
-import { enumOr, num, str, type ComponentOf, type FormValue } from '../protocol/types';
-import { useField, useFormMarksOptional } from './context';
+import { enumOr, isObject, num, str, type ComponentOf, type FormValue } from '../protocol/types';
+import { useAction, useField, useForm, useFormMarksOptional } from './context';
 import { Square } from './pictures';
 import { afterPress } from './press';
 
@@ -171,7 +171,11 @@ export function TextInputNode({
         <Textarea
           {...common}
           ref={bindInput}
+          // It grows with the text (`field-sizing`), which leaves `rows` out: the lines are its least height.
           rows={typeof node.lines === 'number' ? node.lines : 4}
+          style={{
+            minHeight: `calc(${typeof node.lines === 'number' ? node.lines : 4}lh + 1.625rem)`,
+          }}
           onChange={(e) => {
             write(e.target.value);
           }}
@@ -343,7 +347,17 @@ export function ChoiceNode({
 
 export function ToggleNode({ node }: { node: ComponentOf<'toggle'> }) {
   const id = useId();
-  const { value, setValue, bindInput } = useField<boolean>(str(node.name), node.value === true);
+  const name = str(node.name);
+  const { value, setValue, bindInput } = useField<boolean>(name, node.value === true);
+  const form = useForm();
+  const [run] = useAction();
+  const change = (on: boolean) => {
+    setValue(on);
+    if (!isObject(node.on_change)) return;
+    // The submission may come before React draws: it must already send this.
+    form?.setValues({ [name]: on });
+    void run(node.on_change);
+  };
   return (
     <Field
       orientation="horizontal"
@@ -351,13 +365,18 @@ export function ToggleNode({ node }: { node: ComponentOf<'toggle'> }) {
       data-disabled={node.disabled === true ? true : undefined}
     >
       <FieldLabel htmlFor={id} className="flex-1 text-body font-normal">
-        {str(node.label)}
+        <span className="flex flex-col">
+          {str(node.label)}
+          {typeof node.help === 'string' && (
+            <span className="text-small text-muted-foreground">{node.help}</span>
+          )}
+        </span>
       </FieldLabel>
       <Switch
         id={id}
         checked={value}
         disabled={node.disabled === true}
-        onCheckedChange={setValue}
+        onCheckedChange={change}
         ref={bindInput}
       />
     </Field>

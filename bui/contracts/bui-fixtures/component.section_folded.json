@@ -1,0 +1,35 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "style": "body",
+          "text": "One coin lights one tile for one day.",
+          "tone": "default",
+          "type": "text"
+        }
+      ],
+      "folded": true,
+      "title": "What are coins?",
+      "type": "section"
+    },
+    {
+      "children": [
+        {
+          "style": "body",
+          "text": "Everybody.",
+          "tone": "default",
+          "type": "text"
+        }
+      ],
+      "folded": true,
+      "title": "Who can see my picture?",
+      "type": "section"
+    }
+  ],
+  "bui": "1.8",
+  "id": "component.section_folded",
+  "presentation": "push",
+  "route": "/dev/gallery/component.section_folded",
+  "title": "section_folded"
+}

@@ -31,7 +31,8 @@ pub(super) fn picture_url(urls: &SheetUrls, id: Uuid) -> String {
 
 /// The card's picture, else the tile colour, else an icon.
 fn thumbnail(urls: &SheetUrls, t: &MyTile) -> RowLeading {
-    if let Some(id) = t.tile_image_id {
+    // A picture that was taken off the wall is not in the public bucket either.
+    if let Some(id) = t.tile_image_id.filter(|_| !t.paused) {
         return RowLeading::Image {
             url: picture_url(urls, id),
             alt: String::new(),
@@ -78,8 +79,9 @@ fn tile_card(urls: &SheetUrls, t: &MyTile, warn_days: u32, now: OffsetDateTime) 
     let (end, now) = (t.end.unix_timestamp(), now.unix_timestamp());
     let left = rules::days_left(end, now);
     let held = left == 0;
-    let ending = !held && end - now < i64::from(warn_days) * DAY_SECS;
+    let ending = !held && !t.paused && end - now < i64::from(warn_days) * DAY_SECS;
     let subtitle = match left {
+        _ if t.paused => "We took it off the wall. Its days are paused.".to_owned(),
         0 => format!(
             "Off the wall. The tile is yours until {}.",
             long_day(t.blocked_until)
@@ -98,11 +100,14 @@ fn tile_card(urls: &SheetUrls, t: &MyTile, warn_days: u32, now: OffsetDateTime) 
         (false, Some(_)) => Action::navigate(format!("/tile/{}/{}", t.x, t.y)),
         (false, None) => Action::navigate(rent::ad_picker_route(t.rental_id)),
     };
+    let open_paused = open.clone();
     let mut children = ui![row(title)
         .leading(thumbnail(urls, t))
         .subtitle(subtitle.clone())
         .action(open)];
-    if !held {
+    if t.paused {
+        children.push(button("See why", open_paused).into());
+    } else if !held {
         children.push(
             squares(subtitle, left.min(MONTH), MONTH)
                 .style(SquaresStyle::Line)
@@ -115,7 +120,7 @@ fn tile_card(urls: &SheetUrls, t: &MyTile, warn_days: u32, now: OffsetDateTime) 
         children.push(button("Keep it up", to_keep).primary().into());
     }
     let c = card(children);
-    if held || ending {
+    if held || ending || t.paused {
         c.tone(Tone::Danger).into()
     } else {
         c.into()
@@ -140,7 +145,8 @@ pub fn screen(
 ) -> Screen {
     let urls = SheetUrls::from(config);
     let warn = config.limits.rentals.warn_days;
-    let (up, held): (Vec<&MyTile>, Vec<&MyTile>) = tiles.iter().partition(|t| t.end > now);
+    let (live, held): (Vec<&MyTile>, Vec<&MyTile>) = tiles.iter().partition(|t| t.end > now);
+    let (off, up): (Vec<&MyTile>, Vec<&MyTile>) = live.into_iter().partition(|t| t.paused);
     let cards = |tiles: &[&MyTile]| -> Vec<Component> {
         tiles
             .iter()
@@ -150,6 +156,9 @@ pub fn screen(
     let mut body: Vec<Component> = Vec::new();
     if !held.is_empty() {
         body.push(section("Held for you", cards(&held)).into());
+    }
+    if !off.is_empty() {
+        body.push(section("Off the wall", cards(&off)).into());
     }
     if !up.is_empty() {
         body.push(section("On the wall", cards(&up)).into());

@@ -619,3 +619,92 @@ async fn devices_may_do_little_in_other_apps(db: PgPool) {
     assert!(may("cms.editor").is_empty());
     assert_eq!(may("admin"), ["todos.device.*"]);
 }
+
+/// ADR-0070: people change their name, and delete their account, through an app that may ask for it.
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn people_change_their_name_and_leave(db: PgPool) {
+    let h = harness(db.clone(), |_| {}).await;
+    let token = browser_sign_in(&h, "ana").await;
+    let ana = user_id(&db, "ana@example.com").await;
+    let path = format!("/internal/users/{ana}");
+    for (name, want) in [
+        (" ", StatusCode::UNPROCESSABLE_ENTITY),
+        ("Leila", StatusCode::NO_CONTENT),
+    ] {
+        let r = send(
+            &h.internal,
+            internal("PATCH", &path, Some(json!({ "name": name }))),
+        )
+        .await;
+        assert_eq!(r.status, want, "{}", r.body);
+    }
+    // Signing in with Google again does not put the old one back.
+    browser_sign_in(&h, "ana").await;
+    let name: String = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
+        .bind(ana)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(name, "Leila");
+    let (topic, updated) = topics(&db).await.pop().unwrap();
+    assert_eq!(topic, "identity.user.updated");
+    assert_eq!(updated["profile"]["name"], "Leila");
+
+    // Whoever has a role that not everybody has stays until it is taken back.
+    sqlx::query(
+        "INSERT INTO user_roles (user_id, role, granted_by) VALUES ($1, 'cms.editor', 'x')",
+    )
+    .bind(ana)
+    .execute(&db)
+    .await
+    .unwrap();
+    let r = send(&h.internal, internal("DELETE", &path, None)).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    sqlx::query("DELETE FROM user_roles WHERE role = 'cms.editor'")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO admin_audit (actor_id, actor_email, action, subject_id, subject_email)
+         VALUES ($1, 'ana@example.com', 'role.revoke', $1, 'ana@example.com')",
+    )
+    .bind(ana)
+    .execute(&db)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        let r = send(&h.internal, internal("DELETE", &path, None)).await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    }
+    let (topic, erased) = topics(&db).await.pop().unwrap();
+    assert_eq!(
+        (topic.as_str(), &erased["user_id"]),
+        ("identity.user.erased", &json!(ana))
+    );
+    let traces: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM users) + (SELECT count(*) FROM sessions)
+              + (SELECT count(*) FROM sign_in_events WHERE user_agent IS NOT NULL OR ip IS NOT NULL)
+              + (SELECT count(*) FROM admin_audit
+                  WHERE actor_email LIKE '%@%' OR subject_email LIKE '%@%')",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(traces, 0);
+    let who = Request::get("/verify?app=tiles")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        send(&h.internal, who).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // An app that may not.
+    let h = harness(db, |c| {
+        c.apps.get_mut("tiles").unwrap().manage_people = false
+    })
+    .await;
+    let r = send(&h.internal, internal("DELETE", &path, None)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+}

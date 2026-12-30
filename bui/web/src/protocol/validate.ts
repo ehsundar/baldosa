@@ -41,9 +41,14 @@ export function compilePattern(pattern: string): RegExp | null {
   return re;
 }
 
+/** What an empty input says. A label that is a question ("What's wrong with it?") is answered. */
+function missing(label: string): string {
+  return label.endsWith('?') ? 'Please answer this one.' : `${label} is required.`;
+}
+
 /** `null` when valid, else the message to show under the input. */
 export function checkText(rules: TextRules, label: string, value: string): string | null {
-  if (value === '') return rules.required ? `${label} is required.` : null;
+  if (value === '') return rules.required ? missing(label) : null;
   const len = codePointLength(value);
   if (rules.min_len != null && len < rules.min_len) {
     return `${label} must be at least ${rules.min_len} characters.`;
@@ -66,7 +71,7 @@ export function checkChoice(
   options: readonly { value: string }[],
   value: string | null,
 ): string | null {
-  if (value === null || value === '') return required ? `${label} is required.` : null;
+  if (value === null || value === '') return required ? missing(label) : null;
   return options.some((o) => o.value === value) ? null : `Choose one of the options for ${label}.`;
 }
 

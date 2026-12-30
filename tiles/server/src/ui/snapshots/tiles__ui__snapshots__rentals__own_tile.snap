@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(tile::actions_screen(3, -4, super::occupant(id(1)), Some(&u), None,\nNone, Some((&r, NOW))))"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "own_tile",
   "route": "/tile/3/-4/actions",
   "presentation": "sheet",

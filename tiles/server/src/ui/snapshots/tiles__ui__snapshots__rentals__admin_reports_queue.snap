@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(reports::list_screen(\"/admin/reports\",\n&[report_row(\"open\", \"visible\")],\nSome(format!(\"/admin/reports?after={}\", id(600)))))"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "admin_reports",
   "route": "/admin/reports",
   "title": "Reports",
@@ -20,7 +20,7 @@ expression: "checked(reports::list_screen(\"/admin/reports\",\n&[report_row(\"op
       "rows": [
         {
           "title": "Ana's bakery",
-          "subtitle": "30 Nov 2026 · Ben · The link goes to a spam site.",
+          "subtitle": "A scam or spam · 30 Nov 2026 · Ben",
           "leading": {
             "type": "icon",
             "icon": "flag"
@@ -37,7 +37,7 @@ expression: "checked(reports::list_screen(\"/admin/reports\",\n&[report_row(\"op
         "type": "empty_state",
         "icon": "check",
         "title": "No open reports",
-        "message": "Reports from members appear here."
+        "message": "What people report appears here."
       }
     }
   ]

@@ -66,6 +66,8 @@ pub struct RentView {
     pub availability: Availability,
     /// The viewer's rental of this tile (when `availability` is `Yours`).
     pub rental: Option<Rental>,
+    /// Its picture was taken off the wall: the days wait, so nobody knows yet until when it is taken.
+    pub paused: bool,
     /// The member's coins; `None` when the wallet cannot be read right now (`store` mode with the store
     /// unreachable): prices and passes are still offered, the hold is the real check.
     pub balance: Option<i64>,
@@ -102,6 +104,7 @@ pub fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, Result<Scr
             Some(&user.user_id),
             now.unix_timestamp(),
         );
+        let paused = blocking.as_ref().is_some_and(|r| r.paused_at.is_some());
         let rental = blocking.filter(|r| r.renter_id == user.user_id);
         let archived = if availability == Availability::Free {
             let page = i64::from(ctx.config().limits.api.list_page_size);
@@ -156,6 +159,7 @@ pub fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, Result<Scr
                 y,
                 availability,
                 rental,
+                paused,
                 balance,
                 archived,
                 chosen: p.query(PICTURE).and_then(|id| id.parse().ok()),
@@ -381,12 +385,27 @@ pub fn screen(config: &Config, v: &RentView) -> Screen {
         (Availability::Yours(phase), Some(r)) => yours(config, v, r, *phase, s),
         (a, _) => s
             .title(format!("Tile {}, {}", v.x, v.y))
-            .body(ui![not_yours(a, v.now, config.pricing.grace_days)]),
+            .body(ui![not_yours(
+                a,
+                v.paused,
+                v.now,
+                config.pricing.grace_days
+            )]),
     }
 }
 
 /// Why someone else's tile cannot be had now, and when it can (this screen and the tile's sheet).
-pub fn not_yours(a: &Availability, now: OffsetDateTime, grace_days: u32) -> EmptyState {
+pub fn not_yours(
+    a: &Availability,
+    paused: bool,
+    now: OffsetDateTime,
+    grace_days: u32,
+) -> EmptyState {
+    if paused {
+        return empty_state("This tile is taken")
+            .icon(Icon::Lock)
+            .message("Its picture is not on the wall right now.");
+    }
     if let Availability::Reserved { until } = a {
         return empty_state("Held for the person who had it")
             .icon(Icon::Clock)
@@ -528,6 +547,21 @@ fn yours(config: &Config, v: &RentView, r: &Rental, phase: Phase, s: Screen) -> 
     let comes_down = move |d: u32| rules::renew(end, grace, now, d, &caps).ok().map(at);
     let room = rules::room(end, grace, now, &caps);
     let left = rules::days_left(end, now);
+    if r.paused_at.is_some() {
+        let left = rules::days_left(r.light_end(v.now).unix_timestamp(), now);
+        return s
+            .title("Its days are paused")
+            .body(ui![
+                text(
+                    "We took its picture off the wall. Its days wait until there is a picture again, and then you can add more."
+                ),
+                squares(format!("{} left", day_count(left)), left, squares_for(left)),
+            ])
+            .footer(ui![
+                button("Choose another picture", Action::navigate(ad_picker_route(r.id)))
+                    .primary()
+            ]);
+    }
     let mut body: Vec<Component> = Vec::new();
     let s = if phase == Phase::Grace {
         body.push(

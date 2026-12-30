@@ -552,7 +552,18 @@ async fn people_are_named_from_identity_events(pool: PgPool) {
         .unwrap();
     drop(c);
     bus.drain().await.unwrap();
-    let (_, people) = send(app(pool), admin_req("/v1/ui/screens/admin/people", admin)).await;
+    let (_, people) = send(
+        app(pool.clone()),
+        admin_req("/v1/ui/screens/admin/people", admin),
+    )
+    .await;
     assert!(!people.to_string().contains("ana.new@example.com"));
-    assert!(people.to_string().contains("Person "), "{people}");
+    // Her tasks went with her, so there is nobody to list.
+    assert!(!people.to_string().contains("Person "), "{people}");
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks WHERE user_id = $1")
+        .bind(ana.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 }

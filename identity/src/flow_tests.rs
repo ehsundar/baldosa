@@ -60,6 +60,8 @@ pub(crate) async fn harness(db: PgPool, tweak: impl FnOnce(&mut Config)) -> Harn
     let mut config = Config::defaults().unwrap();
     config.google.client_id = "web-client".into();
     config.google.client_secret = "secret".into();
+    // The tests of email.rs switch it on.
+    config.email_sign_in = false;
     tweak(&mut config);
     let signer = Signer::from_config(&config.signing).unwrap();
     let state = AppState::new(config, db, signer, Arc::new(FakeGoogle));
@@ -1052,4 +1054,256 @@ async fn cached_sessions_pick_up_role_changes_while_in_use(db: PgPool) {
             .map(str::to_owned);
     }
     assert_eq!(seen.as_deref(), Some("cms.admin.*"));
+}
+
+// --- Links by email (ADR-0069) ---
+
+fn form(uri: &str, body: String) -> Request<Body> {
+    Request::post(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header("sec-fetch-site", "same-origin")
+        .header("x-forwarded-for", "192.0.2.7")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+/// The flow of a page of ours.
+fn flow_on(page: &str) -> String {
+    let at = page.find("name=\"flow\" value=\"").unwrap() + 19;
+    page[at..].split('"').next().unwrap().to_owned()
+}
+
+/// The params of the newest email asked for, and how many there were.
+async fn emails(h: &Harness) -> (i64, serde_json::Value) {
+    sqlx::query_as(
+        "SELECT count(*) OVER (), payload FROM bus.messages
+          WHERE topic = 'identity.messaging.request' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&h.state.db)
+    .await
+    .unwrap()
+}
+
+async fn email_flow(h: &Harness, state: &str) -> String {
+    let uri = format!(
+        "/auth/authorize?client_id=web&app=tiles&method=email&redirect_uri={}&response_type=code&state={state}&code_challenge={CHALLENGE}&code_challenge_method=S256",
+        enc(WEB_REDIRECT)
+    );
+    let page = send(&h.public, get(&uri)).await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+    assert!(page.body.contains("What’s your email?"));
+    flow_on(&page.body)
+}
+
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn a_link_by_email_signs_in_once(db: PgPool) {
+    let h = harness(db, |c| c.email_sign_in = true).await;
+    let ana = web_tokens_by_google_with_chooser(&h, "ana").await;
+
+    let flow = email_flow(&h, "st9").await;
+    let sent = send(
+        &h.public,
+        form(
+            "/auth/email",
+            format!("flow={flow}&email=Ana%40example.com"),
+        ),
+    )
+    .await;
+    assert_eq!(sent.status, StatusCode::OK, "{}", sent.body);
+    assert!(sent.body.contains("Check your email") && sent.body.contains("Ana@example.com"));
+    let (_, mail) = emails(&h).await;
+    assert_eq!(mail["template"], "identity.sign-in-link");
+    assert_eq!(mail["to_address"], "Ana@example.com");
+    assert_eq!(mail["params"]["greeting"], "Welcome back");
+    let link = mail["params"]["link"].as_str().unwrap();
+    let path = link.strip_prefix("https://baldosa.app").unwrap();
+
+    // Looking at it (as mail programs do) uses nothing up, and signs nobody in.
+    for _ in 0..2 {
+        let page = send(&h.public, get(path)).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(page.body.contains("data-state=\"st9\""), "{}", page.body);
+    }
+    let t = param(link, "t").unwrap();
+    let foreign = Request::post("/auth/email/open")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header("sec-fetch-site", "cross-site")
+        .body(Body::from(format!("t={t}")))
+        .unwrap();
+    assert_eq!(send(&h.public, foreign).await.status, StatusCode::FORBIDDEN);
+    let back = send(&h.public, form("/auth/email/open", format!("t={t}"))).await;
+    assert_eq!(back.status, StatusCode::SEE_OTHER, "{}", back.body);
+    let code = param(back.location(), "code").unwrap();
+    // Only whoever started has the verifier.
+    let wrong = "x".repeat(43);
+    let stolen = exchange(&h, "web", WEB_REDIRECT, &code, &wrong).await;
+    assert_eq!(stolen.status, StatusCode::BAD_REQUEST);
+
+    let again = send(&h.public, form("/auth/email/open", format!("t={t}"))).await;
+    assert_eq!(again.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        send(&h.public, get(path)).await.status,
+        StatusCode::BAD_REQUEST
+    );
+
+    // The same person as with Google.
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+        .fetch_one(&h.state.db)
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "{}", ana.user.id);
+}
+
+/// With more than one way to sign in there is a chooser before Google.
+async fn web_tokens_by_google_with_chooser(h: &Harness, who: &str) -> TokenResponse {
+    let page = send(&h.public, web_authorize("tiles", "st")).await;
+    assert!(page.body.contains("/auth/email?flow="), "{}", page.body);
+    let at = page.body.find("/auth/google/start?flow=").unwrap();
+    let href = page.body[at..].split('"').next().unwrap().to_owned();
+    let start = send(&h.public, get(&href)).await;
+    let state = param(start.location(), "state").unwrap();
+    let back = send(
+        &h.public,
+        get(&format!("/auth/google/callback?code={who}&state={state}")),
+    )
+    .await;
+    let code = param(back.location(), "code").unwrap();
+    tokens_of(&exchange(h, "web", WEB_REDIRECT, &code, VERIFIER).await)
+}
+
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn a_code_works_where_it_was_asked_for_and_has_few_tries(db: PgPool) {
+    let h = harness(db, |c| {
+        c.email_sign_in = true;
+        c.limits.email_resend_secs = 0;
+        c.limits.emails_per_address_per_day = 3;
+    })
+    .await;
+    let flow = email_flow(&h, "a").await;
+    let ask = |flow: &str| {
+        form(
+            "/auth/email",
+            format!("flow={flow}&email=sam%40example.com"),
+        )
+    };
+    let bad = send(
+        &h.public,
+        form("/auth/email", format!("flow={flow}&email=sam")),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+    assert!(bad.body.contains("name@example.com"));
+    send(&h.public, ask(&flow)).await;
+    let (_, first) = emails(&h).await;
+    assert_eq!(first["params"]["greeting"], "Welcome to Baldosa");
+    send(&h.public, ask(&flow)).await;
+    let (n, second) = emails(&h).await;
+    assert_eq!(n, 2);
+
+    let digits = |m: &serde_json::Value| m["params"]["code"].as_str().unwrap().replace(' ', "+");
+    let type_in =
+        |flow: &str, code: String| form("/auth/email/code", format!("flow={flow}&code={code}"));
+    // In another sign-in the code is worth nothing, and an older one is worth nothing either.
+    let other = email_flow(&h, "b").await;
+    let r = send(&h.public, type_in(&other, digits(&second))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    if digits(&first) != digits(&second) {
+        let r = send(&h.public, type_in(&flow, digits(&first))).await;
+        assert!(r.body.contains("That’s not the code"), "{}", r.body);
+    }
+    let r = send(&h.public, type_in(&flow, digits(&second))).await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    let code = param(r.location(), "code").unwrap();
+    let sam = tokens_of(&exchange(&h, "web", WEB_REDIRECT, &code, VERIFIER).await);
+    assert_eq!(sam.user.email, "sam@example.com");
+
+    // Five tries, right or wrong.
+    send(&h.public, ask(&other)).await;
+    let (_, third) = emails(&h).await;
+    let right = digits(&third);
+    let wrong = if right == "000+000" {
+        "111111"
+    } else {
+        "000000"
+    };
+    for _ in 0..h.state.config.limits.email_code_tries {
+        send(&h.public, type_in(&other, wrong.into())).await;
+    }
+    let r = send(&h.public, type_in(&other, right)).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.body.contains("too many tries"), "{}", r.body);
+
+    // And no more emails to this address today.
+    let last = email_flow(&h, "c").await;
+    let r = send(&h.public, ask(&last)).await;
+    assert!(r.body.contains("a lot of links"), "{}", r.body);
+    assert_eq!(emails(&h).await.0, 3);
+}
+
+/// Signs in by email with the code, as whoever reads `email` can.
+async fn web_tokens_by_code(h: &Harness, email: &str) -> TokenResponse {
+    let flow = email_flow(h, "code").await;
+    let body = format!("flow={flow}&email={}", enc(email));
+    send(&h.public, form("/auth/email", body)).await;
+    let (_, mail) = emails(h).await;
+    let digits = mail["params"]["code"].as_str().unwrap().replace(' ', "");
+    let body = format!("flow={flow}&code={digits}");
+    let r = send(&h.public, form("/auth/email/code", body)).await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.body);
+    let code = param(r.location(), "code").unwrap();
+    tokens_of(&exchange(h, "web", WEB_REDIRECT, &code, VERIFIER).await)
+}
+
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn whoever_reads_an_admins_email_is_not_an_admin(db: PgPool) {
+    let h = harness(db.clone(), |c| c.email_sign_in = true).await;
+    let google = web_tokens_by_google_with_chooser(&h, "ana").await;
+    crate::repo::grant_role(&db, "ana@example.com", "admin", "test")
+        .await
+        .unwrap();
+    let mail = web_tokens_by_code(&h, "ana@example.com").await;
+    assert_eq!(mail.user.id, google.user.id);
+
+    let v = verify(&h, "app=cms", Some(&google.access_token)).await;
+    assert_eq!(v.header("x-auth-permissions"), Some("*"));
+    let v = verify(&h, "app=cms", Some(&mail.access_token)).await;
+    assert_eq!(v.status, StatusCode::OK);
+    assert!(v.header("x-auth-permissions").is_none());
+    // What everybody may do, they may.
+    let v = verify(&h, "app=tiles", Some(&mail.access_token)).await;
+    let may = v.header("x-auth-permissions").unwrap();
+    assert!(may.contains("tiles.rental.create"), "{may}");
+    assert!(!may.split(',').any(|p| p == "*"), "{may}");
+}
+
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn a_corrected_address_gets_its_email_at_once_and_a_network_is_one_place(db: PgPool) {
+    let h = harness(db, |c| {
+        c.email_sign_in = true;
+        c.limits.emails_per_place_per_day = 3;
+    })
+    .await;
+    let from = |flow: &str, email: &str, ip: &str| {
+        let mut r = form("/auth/email", format!("flow={flow}&email={}", enc(email)));
+        r.headers_mut()
+            .insert("x-forwarded-for", ip.parse().unwrap());
+        r
+    };
+    let flow = email_flow(&h, "a").await;
+    send(&h.public, from(&flow, "ana@gmial.com", "2001:db8::1")).await;
+    // The same one again is too soon, another one is not.
+    let again = send(&h.public, from(&flow, "ana@gmial.com", "2001:db8::1")).await;
+    assert!(again.body.contains("on its way"), "{}", again.body);
+    assert_eq!(emails(&h).await.0, 1);
+    let right = send(&h.public, from(&flow, "ana@gmail.com", "2001:db8::2")).await;
+    assert_eq!(right.status, StatusCode::OK, "{}", right.body);
+    let (n, mail) = emails(&h).await;
+    assert_eq!((n, mail["to_address"].as_str()), (2, Some("ana@gmail.com")));
+
+    let other = email_flow(&h, "b").await;
+    send(&h.public, from(&other, "bo@example.com", "2001:db8::3")).await;
+    let last = email_flow(&h, "c").await;
+    let r = send(&h.public, from(&last, "cy@example.com", "2001:db8::4")).await;
+    assert!(r.body.contains("a lot of links"), "{}", r.body);
+    assert_eq!(emails(&h).await.0, 3);
 }

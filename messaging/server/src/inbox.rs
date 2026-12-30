@@ -81,7 +81,7 @@ pub fn permission(app: &str, action_id: &str) -> String {
 }
 
 /// The host app's id from the mount path (a word, as app ids are).
-fn host(app: &str) -> Result<&str, ApiError> {
+pub fn host(app: &str) -> Result<&str, ApiError> {
     if is_word(app) {
         Ok(app)
     } else {
@@ -336,6 +336,58 @@ async fn preferences(ctx: &Ctx, user: Uuid) -> Result<Screen, ApiError> {
         ]))
 }
 
+/// `/inbox/emails`: what is sent by email, each switch saved as it is moved.
+async fn emails(ctx: &Ctx, user: Uuid) -> Result<Screen, ApiError> {
+    let email = Channel::Email.as_str();
+    let chosen: BTreeMap<String, bool> = sqlx::query!(
+        "SELECT category, enabled FROM preferences WHERE user_id = $1 AND channel = $2",
+        user,
+        email
+    )
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .map(|r| (r.category, r.enabled))
+    .collect();
+    let switch = |c: Category, label: &str, help: &str| -> Component {
+        let on = chosen
+            .get(c.as_str())
+            .copied()
+            .unwrap_or_else(|| ctx.config().consent_default(c.as_str(), email));
+        toggle(format!("{}.{email}", c.as_str()), label, on)
+            .help(help)
+            .on_change(Action::submit("inbox.preferences.save").param(AT_ONCE, true))
+            .into()
+    };
+    Ok(Screen::push("inbox_emails", "/inbox/emails")
+        .title("Emails")
+        .refresh_on([preferences_key()])
+        .body(ui![
+            form(
+                "emails",
+                vec![
+                    switch(
+                        Category::Service,
+                        "A tile is about to come down",
+                        "One email, the day before"
+                    ),
+                    switch(
+                        Category::Marketing,
+                        "News about the wall",
+                        "A few times a year"
+                    ),
+                ]
+            ),
+            text(
+                "We always email you when you ask us something, or when a picture is taken off the wall."
+            )
+            .tone(bui::TextTone::Secondary),
+        ]))
+}
+
+/// Sent by a switch that saves as it is moved: the screen stays and says nothing.
+const AT_ONCE: &str = "at_once";
+
 /// Records the person's choices from the preferences form.
 async fn save_preferences(ctx: &Ctx, user: Uuid, p: &Params) -> Result<ActionResult, ActionError> {
     let mut tx = ctx.db().begin().await?;
@@ -361,6 +413,9 @@ async fn save_preferences(ctx: &Ctx, user: Uuid, p: &Params) -> Result<ActionRes
         }
     }
     tx.commit().await?;
+    if p.contains_key(AT_ONCE) {
+        return Ok(ActionResult::ok().invalidate([preferences_key()]));
+    }
     Ok(ActionResult::ok()
         .toast("Preferences saved.", Tone::Positive)
         .invalidate([preferences_key()])
@@ -382,6 +437,10 @@ async fn build(
         ["inbox", "preferences"] => {
             ctx.require(&permission(app, "inbox.preferences.save"))?;
             preferences(ctx, user).await
+        }
+        ["inbox", "emails"] => {
+            ctx.require(&permission(app, "inbox.preferences.save"))?;
+            emails(ctx, user).await
         }
         ["inbox", id] => item(ctx, user, id.parse().map_err(|_| ApiError::NotFound)?).await,
         _ => Err(ApiError::NotFound),
@@ -560,6 +619,10 @@ pub async fn post_action(
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Result<Response, ApiError> {
+    if action_id == crate::contact::ACTION {
+        let app = host(&app)?;
+        return crate::contact::send(state, viewer, app, &headers, &body).await;
+    }
     if !ACTIONS.contains(&action_id.as_str()) {
         return Err(ApiError::NotFound);
     }

@@ -3,7 +3,7 @@
 //! mount arrives as `/v1/mounts/<app>/…`. The internal listener (health only) is on loopback, never
 //! routed by the gateway.
 
-use std::sync::Arc;
+use std::{net::IpAddr, sync::Arc};
 
 use axum::{
     Router,
@@ -11,12 +11,14 @@ use axum::{
     middleware,
     routing::{get, post},
 };
+use bui_server::ratelimit::RateLimiter;
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 
 use crate::{
     auth,
     config::Config,
+    contact,
     error::ApiError,
     inbox,
     templates::{TemplateError, Templates},
@@ -31,6 +33,9 @@ pub struct AppState {
     pub templates: Arc<Templates>,
     /// Publishes on messaging's bus within a caller's transaction.
     pub publisher: bus::Publisher,
+    /// "Write to us": who has written lately ([`crate::contact`]).
+    pub writers: Arc<RateLimiter>,
+    pub visitors: Arc<RateLimiter<IpAddr>>,
 }
 
 impl AppState {
@@ -38,6 +43,8 @@ impl AppState {
         Ok(Self {
             templates: Arc::new(Templates::load(&config.limits.messaging)?),
             publisher: bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone()),
+            writers: Arc::new(RateLimiter::new(config.limits.messaging.contact.people)),
+            visitors: Arc::new(RateLimiter::new(config.limits.messaging.contact.visitors)),
             config: Arc::new(config),
             db,
         })
@@ -58,6 +65,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/v1/mounts/{app}/ui/screens/inbox/{*rest}",
             get(inbox::get_screen),
+        )
+        .route(
+            "/v1/mounts/{app}/ui/screens/contact",
+            get(contact::get_screen),
         )
         .route(
             "/v1/mounts/{app}/ui/actions/{action_id}",

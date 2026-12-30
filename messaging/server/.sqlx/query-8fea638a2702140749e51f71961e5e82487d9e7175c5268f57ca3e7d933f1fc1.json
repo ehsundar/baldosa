@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM messages m\n          WHERE m.status = 'planned' AND m.planned_at < now() - make_interval(days => $1)\n            AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.message_id = m.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8fea638a2702140749e51f71961e5e82487d9e7175c5268f57ca3e7d933f1fc1"
+}

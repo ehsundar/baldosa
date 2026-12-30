@@ -58,6 +58,10 @@ pub struct Param {
     /// `text`: at most this many characters (≤ `limits.messaging.param_text_chars`, its default).
     #[serde(default)]
     pub max_len: Option<usize>,
+    /// `text`: line breaks stay (a person's own words); otherwise a value is one line. Such a value fills Markdown
+    /// fields only: in a line field its breaks become spaces.
+    #[serde(default)]
+    pub lines: bool,
     /// `integer`, `coins`.
     #[serde(default)]
     pub min: Option<i64>,
@@ -106,6 +110,7 @@ impl Param {
             self.max_len.is_none() || self.kind == ParamType::Text,
             "max_len",
         )?;
+        only(!self.lines || self.kind == ParamType::Text, "lines")?;
         let numeric = matches!(self.kind, ParamType::Integer | ParamType::Coins);
         only(self.min.is_none() || numeric, "min")?;
         only(self.max.is_none() || numeric, "max")?;
@@ -177,7 +182,9 @@ impl Param {
         match self.kind {
             ParamType::Text => {
                 let s = v.as_str().ok_or_else(|| format!("{n} must be text."))?;
-                if s.chars().any(char::is_control) {
+                if s.chars()
+                    .any(|c| c.is_control() && !(self.lines && c == '\n'))
+                {
                     return Err(format!("{n} must be one line of text."));
                 }
                 if self.required && s.trim().is_empty() {

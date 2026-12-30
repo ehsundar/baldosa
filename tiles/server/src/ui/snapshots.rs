@@ -77,12 +77,26 @@ fn ctx(viewer: Option<SessionUser>) -> UiCtx {
 
 #[test]
 fn me_member() {
-    insta::assert_json_snapshot!(checked(me::screen(&config(), &user(false))));
+    insta::assert_json_snapshot!(checked(me::screen(
+        &config(),
+        &user(false),
+        Some(30),
+        false
+    )));
 }
 
 #[test]
 fn me_admin() {
-    insta::assert_json_snapshot!(checked(me::screen(&config(), &user(true))));
+    insta::assert_json_snapshot!(checked(me::screen(&config(), &user(true), None, true)));
+}
+
+#[test]
+fn me_delete() {
+    insta::assert_json_snapshot!(checked(me::delete_screen(me::Losses {
+        tiles: 2,
+        saved_pictures: true,
+        coins: Some(30),
+    })));
 }
 
 #[tokio::test]
@@ -609,6 +623,8 @@ mod rentals {
             blocked_until: datetime!(2026-12-31 12:00 UTC),
             status: "active".into(),
             price_paid: 570,
+            paused_at: None,
+            pause_secs: None,
         }
     }
 
@@ -618,6 +634,7 @@ mod rentals {
             y: -4,
             availability,
             rental,
+            paused: false,
             balance: Some(balance),
             archived: vec![
                 OwnListing {
@@ -849,7 +866,7 @@ mod rentals {
 
     #[test]
     fn report_listing() {
-        insta::assert_json_snapshot!(checked(report::screen(&config(), id(500), "Ana's bakery")));
+        insta::assert_json_snapshot!(checked(report::screen(&config(), id(500))));
     }
 
     #[test]
@@ -865,6 +882,7 @@ mod rentals {
                 title: Some("Ana's bakery".into()),
                 tile_image_id: Some(id(600)),
                 accent: Some("#E8590C".into()),
+                paused: false,
             },
             MyTile {
                 rental_id: id(701),
@@ -876,6 +894,7 @@ mod rentals {
                 title: None,
                 tile_image_id: None,
                 accent: None,
+                paused: false,
             },
             MyTile {
                 rental_id: id(702),
@@ -887,6 +906,19 @@ mod rentals {
                 title: Some("Picture still processing".into()),
                 tile_image_id: None,
                 accent: Some("#1C7ED6".into()),
+                paused: false,
+            },
+            MyTile {
+                rental_id: id(703),
+                x: 7,
+                y: 8,
+                end: datetime!(2027-03-28 12:00 UTC),
+                blocked_until: datetime!(2027-03-31 12:00 UTC),
+                listing_id: Some(id(504)),
+                title: Some("Taken off by us".into()),
+                tile_image_id: Some(id(604)),
+                accent: None,
+                paused: true,
             },
         ];
         let archived = vec![OwnListing {
@@ -930,7 +962,8 @@ mod rentals {
             listing_moderation: moderation.into(),
             owner_id: id(1),
             owner_name: "Ana Pérez".into(),
-            reporter_id: id(2),
+            reporter_id: Some(id(2)),
+            kind: "scam".into(),
             reporter_name: "Ben".into(),
             reason: "The link goes to a spam site.".into(),
             status: status.into(),

@@ -1,0 +1,15 @@
+# The answer to "Ask for coins" when it is "not this time" (ADR-0066, store/docs/store.md §7).
+id = "store.coins-declined"
+name = "No coins this time"
+category = "transactional"
+channels = ["inbox", "email"]
+
+# A line from the person who answered.
+[[params]]
+name = "note"
+type = "text"
+max_len = 200
+required = false
+
+[sample]
+note = "The wall is nearly full this month."

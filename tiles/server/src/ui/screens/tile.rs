@@ -7,11 +7,11 @@
 //!
 //! | Viewer | Empty tile | Occupied tile |
 //! |---|---|---|
-//! | Visitor | "Your picture here", footer: "Add your picture" (`sign_in`, then the new-ad form) | nothing |
+//! | Visitor | "Your picture here", footer: "Add your picture" (`sign_in`, then the new-ad form) | as member |
 //! | Member who never had a tile | the same button: to the new-ad form when their coins pay for it, else to `/rent/{x}/{y}` ([`Newcomer`]) | nothing |
 //! | Member | footer: "Put your picture here" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
 //! | Owner | — | the screen `own_tile`, whose body stands in place of the sheet's: the days left as squares, how often it was opened (stats, embedded); footer: "Keep it up longer" → `/rent/{x}/{y}`, Edit → the CMS's `/content/documents/{id}/edit`, "Take down" (`rental.take_down`, confirmed) |
-//! | Admin | as member | toolbar: Hide (`admin.listing.hide`, confirmed), plus the owner items on own tiles |
+//! | Admin | as member | toolbar: "Take it off the wall" → `/admin/listings/{id}/hide`, plus the owner items on own tiles; one that is off the wall: "Put it back on the wall" ([`put_back_screen`]) |
 //!
 //! A tile can be paid for and still show nothing: no ad yet, a hidden one, or its grace window. Its
 //! part then has a `body` that says so ([`held_screen`]), which the client shows instead of its own
@@ -63,6 +63,19 @@ pub fn build_actions<'a>(
             && let Some(r) = rentals::blocking(&ctx.state.db, x, y, now).await?
         {
             let viewer = ctx.viewer.as_ref().map(|v| v.user_id);
+            let admin = ctx.viewer.as_ref().is_some_and(SessionUser::is_admin);
+            if let Some(listing) = r.listing_id
+                && (admin || viewer == Some(r.renter_id))
+                && r.end > now
+                && let Some(l) = crate::repo::listings::get(&ctx.state.db, listing).await?
+                && l.moderation == "hidden"
+            {
+                return Ok(if viewer == Some(r.renter_id) {
+                    taken_down_screen(&r, &l, now)
+                } else {
+                    put_back_screen(&r, &l)
+                });
+            }
             return Ok(held_screen(
                 &r,
                 viewer,
@@ -112,7 +125,12 @@ pub fn held_screen(
         now.unix_timestamp(),
     );
     if viewer != Some(r.renter_id) {
-        return screen.body(ui![super::rent::not_yours(&availability, now, grace_days)]);
+        return screen.body(ui![super::rent::not_yours(
+            &availability,
+            r.paused_at.is_some(),
+            now,
+            grace_days
+        )]);
     }
     let to_keep = Action::navigate(format!("/rent/{}/{}", r.x, r.y));
     let keep = |label: &str| button(label, to_keep.clone()).icon(Icon::Clock);
@@ -147,9 +165,77 @@ pub fn held_screen(
         .footer(footer)
 }
 
+/// The part for the owner of a tile whose picture we took off the wall (pure): why, and what they can do.
+pub fn taken_down_screen(
+    r: &Rental,
+    l: &crate::repo::listings::Listing,
+    now: OffsetDateTime,
+) -> Screen {
+    let days = if r.paused_at.is_some() {
+        "Your tile is still yours and its days are paused."
+    } else {
+        "Your tile is still yours."
+    };
+    let why = match l.hidden_reason.as_deref().filter(|r| !r.is_empty()) {
+        Some(reason) => format!("{reason} {days}"),
+        None => days.to_owned(),
+    };
+    Screen::sheet("tile_actions", format!("/tile/{}/{}/actions", r.x, r.y))
+        .refresh_on([Key::tile(r.x, r.y), Key::listing(l.id)])
+        .body(ui![
+            title(l.title.clone()),
+            banner(Tone::Warning, why).title("We took this off the wall"),
+        ])
+        .footer(ui![
+            button(
+                "Choose another picture",
+                Action::navigate(super::rent::ad_picker_route(r.id))
+            )
+            .primary(),
+            button(
+                "Change this one",
+                Action::navigate(format!("/content/documents/{}/edit", l.id))
+            ),
+            button(
+                "Ask us to look again",
+                Action::navigate(format!("/contact?about=/tile/{}/{}", r.x, r.y))
+            )
+            .style(ButtonStyle::Plain),
+            take_down(r, now),
+        ])
+}
+
+/// The part for an admin of a tile whose picture was taken off the wall (pure): what its owner was told,
+/// and the way back. Its report is closed by then, so this is where "look again" ends.
+pub fn put_back_screen(r: &Rental, l: &crate::repo::listings::Listing) -> Screen {
+    let told = l
+        .hidden_reason
+        .as_deref()
+        .filter(|r| !r.is_empty())
+        .unwrap_or("No reason was given.");
+    Screen::sheet("tile_actions", format!("/tile/{}/{}/actions", r.x, r.y))
+        .refresh_on([Key::tile(r.x, r.y), Key::listing(l.id)])
+        .body(ui![
+            title(l.title.clone()),
+            banner(Tone::Warning, told).title("This is off the wall. Its owner was told:"),
+        ])
+        .footer(ui![
+            button(
+                "Put it back on the wall",
+                Action::call("admin.listing.unhide").param("listing_id", l.id.to_string())
+            )
+            .icon(Icon::Show)
+            .primary(),
+            button(
+                "See its owner",
+                Action::navigate(format!("/admin/users/{}", l.owner_id))
+            ),
+        ])
+}
+
 /// "Take down", which says what it costs before it does it.
 fn take_down(r: &Rental, now: OffsetDateTime) -> Button {
-    let left = rules::days_left(r.end.unix_timestamp(), now.unix_timestamp());
+    let left = rules::days_left(r.light_end(now).unix_timestamp(), now.unix_timestamp());
     let picture = match r.listing_id {
         Some(_) => "Your picture goes to Saved pictures and the tile becomes free.",
         None => "The tile becomes free.",
@@ -296,22 +382,14 @@ pub fn actions_screen(
                 ]),
         };
     };
-    let Some(user) = viewer else {
-        return screen;
-    };
     let mut toolbar = Vec::new();
-    let owner = o.owner_id == user.user_id;
-    if user.is_admin() {
+    let owner = viewer.is_some_and(|v| v.user_id == o.owner_id);
+    if viewer.is_some_and(SessionUser::is_admin) {
         toolbar.push(
             icon_button(
                 Icon::Hide,
-                "Hide listing",
-                Action::call("admin.listing.hide").param("listing_id", o.listing_id.to_string()),
-            )
-            .confirm(
-                confirm("Hide this listing?", "Hide", "Cancel")
-                    .message("It disappears from the wall until an admin unhides it.")
-                    .destructive(),
+                "Take it off the wall",
+                Action::navigate(super::admin::hide::route(o.listing_id)),
             )
             .into(),
         );

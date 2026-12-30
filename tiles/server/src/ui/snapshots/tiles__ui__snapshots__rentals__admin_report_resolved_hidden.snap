@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(reports::detail_screen(&r))"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "admin_report",
   "route": "/admin/reports/01930000-0000-7000-8000-000000000258",
   "title": "Report",
@@ -66,7 +66,7 @@ expression: "checked(reports::detail_screen(&r))"
     },
     {
       "type": "section",
-      "title": "Reason",
+      "title": "A scam or spam",
       "children": [
         {
           "type": "text",
@@ -117,7 +117,7 @@ expression: "checked(reports::detail_screen(&r))"
   "footer": [
     {
       "type": "button",
-      "label": "Unhide listing",
+      "label": "Put it back on the wall",
       "style": "secondary",
       "action": {
         "type": "call",

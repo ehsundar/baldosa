@@ -3,31 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<meta name="supported-color-schemes" content="light dark">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
 <title>{{subject}}</title>
 <style>
-  @media (prefers-color-scheme: dark) {
-    .page { background: #0b0f14 !important; }
-    .card { background: #151b23 !important; border-color: #263040 !important; }
-    .ink, .ink p, .ink li, .ink h1, .ink h2, .ink h3 { color: #e6edf3 !important; }
-    .muted { color: #9aa7b4 !important; }
-    .ink a { color: #7cc4ff !important; }
-    .button { background: #7cc4ff !important; color: #0b0f14 !important; }
+  :root { color-scheme: light only; }
+  @media (max-width: 480px) {
+    .card { padding: 24px !important; }
+    .card h1 { font-size: 34px !important; }
   }
 </style>
 </head>
-<body class="page" style="margin:0;padding:0;background:#f4f5f7;">
+<body style="margin:0;padding:0;background:#ece4d0;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">{{preheader}}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="page" style="background:#f4f5f7;">
-<tr><td align="center" style="padding:24px 12px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
-<tr><td class="muted" style="padding:0 4px 12px 4px;font:600 15px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#57606a;"><img src="{{icon}}" width="28" height="28" alt="" style="vertical-align:middle;border-radius:6px;margin-right:8px;">Baldosa</td></tr>
-<tr><td class="card ink" style="background:#ffffff;border:1px solid #e1e4e8;border-radius:10px;padding:28px 28px 20px 28px;font:16px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2328;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ece4d0;">
+<tr><td align="center" style="padding:28px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:536px;">
+<tr><td class="card" style="background:#fbf8f0;border-radius:20px;padding:32px;font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#2b3630;">
+<img src="{{icon}}" width="44" height="44" alt="Baldosa" style="display:block;border-radius:10px;margin:0 0 20px 0;">
 {{body}}
 {{button}}
+<div style="margin-top:28px;padding-top:18px;border-top:1px solid #ddd4bc;font-size:13px;line-height:1.5;color:#5b6259;">{{footer}}</div>
 </td></tr>
-<tr><td class="muted" style="padding:16px 4px 0 4px;font:13px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#57606a;">{{footer}}</td></tr>
 </table>
 </td></tr>
 </table>

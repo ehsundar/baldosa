@@ -21,6 +21,7 @@ use bui_server::permissions::{self, Permissions};
 use crate::error::ApiError;
 
 pub const USER_ID_HEADER: &str = "x-auth-user-id";
+pub const EMAIL_HEADER: &str = "x-auth-email";
 pub const NAME_HEADER: &str = "x-auth-name";
 
 /// This app's id: permissions are `messaging.<…>`.
@@ -34,6 +35,7 @@ pub const ADMIN_VIEW: &str = "messaging.admin.view";
 pub struct Viewer {
     pub user_id: Uuid,
     pub name: Option<String>,
+    pub email: Option<String>,
     /// What the gateway says this user may do in the app the request came through.
     pub permissions: Permissions,
 }
@@ -78,6 +80,7 @@ pub fn gateway_viewer(headers: &HeaderMap) -> Option<Viewer> {
     Some(Viewer {
         user_id: header(headers, USER_ID_HEADER)?.parse().ok()?,
         name: header(headers, NAME_HEADER).map(percent_decode),
+        email: header(headers, EMAIL_HEADER).map(percent_decode),
         permissions: Permissions::from_header(header(headers, permissions::HEADER)),
     })
 }

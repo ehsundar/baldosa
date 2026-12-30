@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(reports::list_screen(\"/admin/reports\", &[], None))"
 ---
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "admin_reports",
   "route": "/admin/reports",
   "title": "Reports",
@@ -22,7 +22,7 @@ expression: "checked(reports::list_screen(\"/admin/reports\", &[], None))"
         "type": "empty_state",
         "icon": "check",
         "title": "No open reports",
-        "message": "Reports from members appear here."
+        "message": "What people report appears here."
       }
     }
   ]

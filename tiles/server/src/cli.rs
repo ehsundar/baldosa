@@ -170,7 +170,12 @@ pub enum UserCommand {
 #[derive(Debug, Subcommand)]
 pub enum ListingCommand {
     /// Hide a listing: it leaves the wall and its open reports are resolved.
-    Hide { listing: uuid::Uuid },
+    Hide {
+        listing: uuid::Uuid,
+        /// What its owner reads about why.
+        #[arg(long)]
+        reason: String,
+    },
     /// Unhide a listing: it returns under a new revision.
     Unhide { listing: uuid::Uuid },
 }
@@ -385,15 +390,24 @@ pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
                 .await
                 .context("connecting to the database")?;
             let (listing, m) = match command {
-                ListingCommand::Hide { listing } => (
-                    listing,
-                    crate::admin::hide_listing(&pool, &config.limits.bus, Actor::Cli, listing)
-                        .await?,
-                ),
+                ListingCommand::Hide { listing, reason } => {
+                    // One line, as the form's: it stands in a paragraph of the owner's email.
+                    let reason = crate::ui::screens::admin::hide::sentence("", &reason)
+                        .context("say what the owner reads: --reason \"…\"")?;
+                    let most = config.limits.text.hidden_reason_max;
+                    anyhow::ensure!(
+                        reason.chars().count() <= most as usize,
+                        "the reason may be at most {most} characters"
+                    );
+                    (
+                        listing,
+                        crate::admin::hide_listing(&pool, &config, Actor::Cli, listing, &reason)
+                            .await?,
+                    )
+                }
                 ListingCommand::Unhide { listing } => (
                     listing,
-                    crate::admin::unhide_listing(&pool, &config.limits.bus, Actor::Cli, listing)
-                        .await?,
+                    crate::admin::unhide_listing(&pool, &config, Actor::Cli, listing).await?,
                 ),
             };
             if m.changed {

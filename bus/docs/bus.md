@@ -168,7 +168,7 @@ one correlation id is one story across apps.
 |---|---|
 | `/admin?app` | Subscriptions with waiting / retrying / dead counts, "retry all dead", recent topics, the apps to narrow to |
 | `/admin/messages?app&topic&key&correlation&subscription&status` | Filter form (app, topic or pattern, key, correlation id, subscription, status) and list |
-| `/admin/messages/{id}` | Who published it, payload, headers, deliveries, timeline and causing message |
+| `/admin/messages/{id}` | Who published it, payload (not that of a `Message::private`, such as a sign-in code), headers, deliveries, timeline and causing message |
 | `/admin/deliveries?app&subscription&status&topic` | Filter form, list, "retry all matching", pause / resume the subscription |
 | `/admin/deliveries/{id}` | Attempts with outcome, timing, worker and error; retry now, skip |
 | `/admin/timeline/{correlation}` | One story end to end, across apps |

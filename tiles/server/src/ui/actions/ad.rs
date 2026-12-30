@@ -24,7 +24,7 @@ use crate::{
             first_tile::confirm_route,
             my_tiles::my_tiles_key,
             rent::{X, Y},
-            report::{LISTING_ID, REASON, report_form},
+            report::{KIND, LISTING_ID, REASON, report_form},
         },
     },
 };
@@ -169,35 +169,44 @@ pub fn attach<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
     })
 }
 
-/// `listing.report`.
+/// The address a report counts for when nothing says where it came from.
+const NOWHERE: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED);
+
+/// `listing.report {listing_id, kind, reason}`, signed in or not.
 pub fn report<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
     Box::pin(async move {
-        let user = ctx.user()?;
-        let not_found = || ActionResult::error("not_found", "That listing no longer exists.");
+        let user = ctx.viewer.as_ref().map(|v| v.user_id);
+        let not_found = || ActionResult::error("not_found", "That picture is no longer here.");
         let Some(listing) = uuid(&values, LISTING_ID) else {
             return Ok(not_found());
         };
         if let Some(r) = report_form(ctx.config(), listing).invalid_result(&values, FIX_FIELDS) {
             return Ok(r);
         }
-        let reason = text(&values, REASON);
-        match listings::report(&ctx.state.db, ctx.config(), user.user_id, listing, &reason).await {
-            Ok(filed) => Ok(ActionResult::ok()
-                .toast(
-                    if filed {
-                        "Thanks: an admin will look at it."
-                    } else {
-                        "You have already reported this listing."
-                    },
-                    Tone::Neutral,
-                )
-                .invalidate([Key::admin("reports")])
+        let from = ctx.client_ip.map_or(NOWHERE, crate::ratelimit::ip_key);
+        if ctx
+            .state
+            .reporters
+            .check_at(from, std::time::Instant::now())
+            .is_err()
+        {
+            return Ok(ActionResult::error(
+                "rate_limited",
+                "That\u{2019}s a lot of reports for one day. If something is urgent, write to us.",
+            ));
+        }
+        let (kind, reason) = (text(&values, KIND), text(&values, REASON));
+        match listings::report(&ctx.state.db, ctx.config(), user, listing, &kind, &reason).await {
+            // Twice is as good as once: it is hidden for them either way.
+            Ok(_) => Ok(ActionResult::ok()
+                .toast("Thank you. A person will look at it today.", Tone::Neutral)
+                .invalidate([Key::admin("reports"), Key::listing(listing)])
                 .then(Action::dismiss())),
             Err(ListingError::Field { field, message }) => Ok(invalid(field, message)),
             Err(ListingError::NoSuchListing) => Ok(not_found()),
             Err(ListingError::OwnListing) => Ok(ActionResult::error(
                 "own_listing",
-                "You cannot report your own listing.",
+                "This one is yours. You can take it down yourself.",
             )),
             Err(ListingError::Database(e)) => Err(e.into()),
             Err(e) => Err(ApiError::Internal(anyhow::anyhow!(e))),

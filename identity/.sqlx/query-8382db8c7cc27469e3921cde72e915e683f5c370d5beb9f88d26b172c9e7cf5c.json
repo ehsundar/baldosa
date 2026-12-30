@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT client_state FROM login_flows WHERE email_link_hash = $1 AND expires_at > now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "client_state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "login_flows",
+            "name": "client_state"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "8382db8c7cc27469e3921cde72e915e683f5c370d5beb9f88d26b172c9e7cf5c"
+}

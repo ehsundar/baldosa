@@ -70,7 +70,8 @@ token lives in the Keychain. Sign-in stays a **native island** (`sign_in`) in se
 | Action | Visitor | Member | Admin |
 |---|:-:|:-:|:-:|
 | Browse world, view tiles | ✅ | ✅ | ✅ |
-| Report a listing | | ✅ | ✅ |
+| Report a picture, write to us | ✅ | ✅ | ✅ |
+| Change one's name, delete one's account | | ✅ | the name |
 | Redeem voucher, rent, edit own listing | | ✅ | ✅ |
 | Grant coins, manage vouchers | | | ✅ |
 | Grow world, moderate, cancel rentals | | | ✅ |

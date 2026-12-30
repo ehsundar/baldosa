@@ -1,9 +1,11 @@
 // Web sign-in (identity/docs/identity.md §4, ADR-0042): the browser is an OAuth client like any native
 // app (authorisation code + PKCE), and its tokens live in localStorage, shared by every app on this
-// origin. No cookies anywhere. Served as /auth/web.js to the two pages that need it:
+// origin. No cookies anywhere. Served as /auth/web.js to the pages that need it:
 //
 //   /auth/login   starts: remembers a PKCE verifier and a state, then goes to /auth/authorize
 //   /auth/return  finishes: exchanges the code at /auth/token, stores the session, returns to the app
+//   /auth/email   "Send it again" waits a little
+//   /auth/email/open  the link of an email: goes on in the browser that asked for it, and nowhere else
 //
 // The apps read and refresh the same session: bui/web/src/protocol/session.ts. Keep the keys and the
 // shape of what is stored in step with it.
@@ -44,7 +46,7 @@
   };
 
   const start = async () => {
-    const { app, returnTo, prompt } = el.dataset;
+    const { app, returnTo, prompt, method } = el.dataset;
     if (prompt !== 'login' && parse(localStorage.getItem(SESSION))?.refresh_token) {
       // Signed in already. A session that turns out to be dead is removed by the app that finds out.
       location.replace(returnTo);
@@ -66,6 +68,7 @@
       state,
       code_challenge: base64url(new Uint8Array(digest)),
       code_challenge_method: 'S256',
+      ...(method ? { method } : {}),
     });
     location.replace(`/auth/authorize?${query}`);
   };
@@ -113,7 +116,27 @@
     location.replace(pending.return_to);
   };
 
-  (el.dataset.step === 'return' ? finish() : start()).catch(() => {
+  /** The link of an email. Only the browser that asked can finish, so it need not ask again here. */
+  const open = async () => {
+    history.replaceState(null, '', location.pathname);
+    if (localStorage.getItem(PENDING + el.dataset.state)) {
+      document.querySelector('form').submit();
+      return;
+    }
+    say(
+      'Open this link in the browser where you started. Or go back there and type the code from the email.',
+    );
+  };
+
+  const again = async () => {
+    el.disabled = true;
+    setTimeout(() => {
+      el.disabled = false;
+    }, Number(el.dataset.wait) * 1000);
+  };
+
+  const steps = { start, return: finish, open, again };
+  steps[el.dataset.step]().catch(() => {
     say('Something went wrong while signing in. Check your connection and try again.');
   });
 })();

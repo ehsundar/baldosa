@@ -71,6 +71,8 @@ If mosaic's firmware has changed, the release also builds a new version of it, w
    job. A web `release` only switches `current`.
 3. **Public check** of the same paths on `https://baldosa.app`.
 
+A release that adds pages or wording also needs `ssh hetzner platform run cms seed` afterwards. It adds what is new and changes nothing that exists.
+
 Migrations run when each app starts. To rebuild the whole bucket projection (e.g. after a fresh database),
 on the VM: `platform run tiles admin publish --all`.
 

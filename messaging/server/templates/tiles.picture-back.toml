@@ -1,0 +1,45 @@
+# Sent by Baldosa when an admin puts a picture back on the wall (ADR-0068): its days go on from where they were.
+id = "tiles.picture-back"
+name = "A picture is back on the wall"
+category = "transactional"
+channels = ["inbox", "email"]
+senders = ["tiles"]
+link = "{{tile_url}}"
+why = "You get this because you own this tile."
+
+# What the picture is called; without one, "Your tile".
+[[params]]
+name = "name"
+type = "text"
+max_len = 60
+
+# The tile on the wall (`/tiles/@x,y`).
+[[params]]
+name = "tile_url"
+type = "url"
+
+# The picture, from the CDN; missing where it is not served over https.
+[[params]]
+name = "picture_url"
+type = "url"
+allow_hosts = ["cdn.baldosa.app"]
+required = false
+
+# The day it comes down, as people read it.
+[[params]]
+name = "ends_on"
+type = "text"
+max_len = 40
+
+# The days it has, e.g. "12 days".
+[[params]]
+name = "left"
+type = "text"
+max_len = 20
+
+[sample]
+name = "Pots by Leila"
+tile_url = "https://baldosa.app/tiles/@-12,40"
+picture_url = "https://cdn.baldosa.app/i/01930000-0000-7000-8000-000000000003/512.webp"
+ends_on = "Monday 12 April"
+left = "12 days"

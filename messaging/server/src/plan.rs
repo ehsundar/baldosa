@@ -4,7 +4,7 @@
 //!
 //! **Plan** (`messaging.message.requested`, key = the user id): the person's facts from identity (unknown or
 //! suspended: `skipped`; never signed in: `skipped` unless the template reaches such people), the
-//! parameters checked again, the newest valid copy (none yet: retried, then dead and replayable), the
+//! parameters checked again, the newest valid copy (the CMS never sent any: the compiled seed; none valid: retried, then dead and replayable), the
 //! names of `user` parameters, rendering, the inbox item, and per external channel: on, an address,
 //! consent and caps ([`decide`]) → a dispatch `queued` (and `messaging.dispatch.send.<channel>`) or `skipped` with
 //! the reason. The message becomes `planned` with its copy revision.
@@ -36,7 +36,7 @@ use uuid::Uuid;
 use crate::{
     cms,
     connectors::{self, Address, Content, Outgoing, SendError},
-    copy::REF_PREFIX,
+    copy::{REF_PREFIX, parse_seed, seed},
     identity::{IdentityError, Person},
     jobs::{Services, services},
     render::{self, Email, Site},
@@ -73,7 +73,9 @@ async fn skip_message(
     reason: &str,
 ) -> Result<HandlerResult, sqlx::Error> {
     sqlx::query!(
-        "UPDATE messages SET status = 'skipped', skip_reason = $2, planned_at = now() WHERE id = $1",
+        "UPDATE messages SET status = 'skipped', skip_reason = $2, planned_at = now(), address = NULL,
+                params = CASE WHEN address IS NULL THEN params ELSE '{}' END
+          WHERE id = $1",
         id,
         reason
     )
@@ -87,7 +89,7 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let Requested { message_id } = msg.payload_as()?;
     let s = services(ctx)?;
     let Some(m) = sqlx::query!(
-        r#"SELECT m.template, m.user_id, m.params, m.category, m.inviter, m.status, m.campaign_id,
+        r#"SELECT m.address, m.template, m.user_id, m.params, m.category, m.inviter, m.status, m.campaign_id,
                   m.test, c.status AS "campaign_status?"
              FROM messages m LEFT JOIN campaigns c ON c.id = m.campaign_id
             WHERE m.id = $1 FOR UPDATE OF m"#,
@@ -107,13 +109,13 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let Some(t) = s.templates.get(&m.template) else {
         return skip_message(ctx.tx(), message_id, "the template no longer exists").await?;
     };
-    let Some(person) = s.identity.person(m.user_id).await.map_err(retry_identity)? else {
+    let Some(person) = recipient(&s, m.user_id, m.address.as_deref()).await? else {
         return skip_message(ctx.tx(), message_id, "identity does not know this person").await?;
     };
     if !person.active() {
         return skip_message(ctx.tx(), message_id, "the person is suspended").await?;
     }
-    if !person.signed_in() && !t.reach_never_signed_in {
+    if m.address.is_none() && !person.signed_in() && !t.reach_never_signed_in {
         return skip_message(
             ctx.tx(),
             message_id,
@@ -135,11 +137,18 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             return skip_message(ctx.tx(), message_id, &reason).await?;
         }
     };
-    let Some(copy) = cms::in_use(&mut *ctx.tx(), &t.id).await? else {
-        return Err(HandlerError::retry(format!(
-            "no valid copy for {} yet (a messaging.copy document named {REF_PREFIX}{})",
-            t.id, t.id
-        )));
+    let (fields, copy) = match cms::in_use(&mut *ctx.tx(), &t.id).await? {
+        Some(c) => (c.fields, Some((c.document_id, c.rev))),
+        // The CMS has never sent any (a release just before `cms seed`): the words it would seed.
+        None if !cms::has_any(&mut *ctx.tx(), &t.id).await? && !seed(&t.id).is_empty() => {
+            (parse_seed(seed(&t.id)).map_err(HandlerError::fatal)?, None)
+        }
+        None => {
+            return Err(HandlerError::retry(format!(
+                "no valid copy for {} yet (a messaging.copy document named {REF_PREFIX}{})",
+                t.id, t.id
+            )));
+        }
     };
     let mut names = BTreeMap::new();
     for id in params::users(&values) {
@@ -151,12 +160,13 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     }
     let mut rendered = render::render(
         t,
-        &copy.fields,
+        &fields,
         &values,
         &names,
         Site {
             origin: &s.config.public_origin,
             host: s.config.public_host(),
+            help: &s.config.help_url(),
         },
     );
     if m.test {
@@ -172,9 +182,10 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         }
     }
     let body = serde_json::to_value(&rendered.inbox.body).map_err(HandlerError::fatal)?;
+    // An address has no inbox.
     sqlx::query!(
         "INSERT INTO inbox_items (id, message_id, user_id, app, title, body, link, category, before_sign_in)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9 WHERE $10
          ON CONFLICT (message_id) DO NOTHING",
         Uuid::now_v7(),
         message_id,
@@ -185,6 +196,7 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         rendered.inbox.link,
         t.category.as_str(),
         !person.signed_in(),
+        m.address.is_none(),
     )
     .execute(&mut *ctx.tx())
     .await?;
@@ -254,20 +266,36 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         }
         dispatches.push(json!({ "channel": channel.as_str(), "status": status, "reason": reason }));
     }
+    let waits = dispatches.iter().any(|d| d["status"] == "queued");
     sqlx::query!(
-        "UPDATE messages SET status = 'planned', planned_at = now(), copy_document = $2, copy_rev = $3
+        "UPDATE messages SET status = 'planned', planned_at = now(), copy_document = $2, copy_rev = $3,
+                address = CASE WHEN $4 THEN address END,
+                params = CASE WHEN $4 OR address IS NULL THEN params ELSE '{}' END
           WHERE id = $1",
         message_id,
-        copy.document_id,
-        copy.rev
+        copy.map(|(document, _)| document),
+        copy.map(|(_, rev)| rev),
+        waits
     )
     .execute(&mut *ctx.tx())
     .await?;
     Ok(Outcome::done_with(json!({
-        "copy_rev": copy.rev,
-        "inbox": true,
+        "copy_rev": copy.map(|(_, rev)| rev),
+        "inbox": m.address.is_none(),
         "dispatches": dispatches,
     })))
+}
+
+/// Who a message is for: the person as identity has them, or whoever reads `address`.
+async fn recipient(
+    s: &Services,
+    user: Uuid,
+    address: Option<&str>,
+) -> Result<Option<Person>, HandlerError> {
+    match address {
+        None => s.identity.person(user).await.map_err(retry_identity),
+        Some(email) => Ok(Some(Person::at(user, email))),
+    }
 }
 
 /// Where `channel` reaches the person.
@@ -419,6 +447,18 @@ struct ToSend {
     dispatch_id: Uuid,
 }
 
+/// Forgets the address of a message that went to one, and what it said, once its email is final.
+async fn forget_address(conn: &mut PgConnection, dispatch: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE messages SET address = NULL, params = '{}'
+          WHERE address IS NOT NULL AND id = (SELECT message_id FROM dispatches WHERE id = $1)",
+        dispatch
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 async fn finish(
     conn: &mut PgConnection,
     id: Uuid,
@@ -434,9 +474,9 @@ async fn finish(
         reason,
         attempts
     )
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
-    Ok(())
+    forget_address(conn, id).await
 }
 
 /// `messaging.dispatch.send.<channel>` → `dispatch-send.<channel>`.
@@ -444,7 +484,7 @@ pub async fn dispatch_send(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let ToSend { dispatch_id } = msg.payload_as()?;
     let s = services(ctx)?;
     let Some(d) = sqlx::query!(
-        "SELECT d.channel, d.status, d.content, m.id AS message_id, m.user_id, m.template, m.category
+        "SELECT d.channel, d.status, d.content, m.id AS message_id, m.user_id, m.address, m.template, m.category
            FROM dispatches d JOIN messages m ON m.id = d.message_id
           WHERE d.id = $1 FOR UPDATE OF d",
         dispatch_id
@@ -485,7 +525,7 @@ pub async fn dispatch_send(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             return Ok(Outcome::done_with(json!({ "failed": "no content" })));
         }
     };
-    let Some(person) = s.identity.person(d.user_id).await.map_err(retry_identity)? else {
+    let Some(person) = recipient(&s, d.user_id, d.address.as_deref()).await? else {
         let why = "identity no longer knows this person";
         finish(ctx.tx(), dispatch_id, "failed", Some(why), attempts).await?;
         return Ok(Outcome::done_with(json!({ "failed": why })));
@@ -532,6 +572,7 @@ pub async fn dispatch_send(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             )
             .execute(&mut *ctx.tx())
             .await?;
+            forget_address(ctx.tx(), dispatch_id).await?;
             if let Some(message) = sent.publish {
                 ctx.publish(message).await?;
             }

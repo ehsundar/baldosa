@@ -1,0 +1,51 @@
+# `tiles.comes-down` for an owner without coins: the way on is to get more.
+id = "tiles.comes-down-no-coins"
+name = "A tile comes down tomorrow, and no coins"
+category = "service"
+channels = ["inbox", "email"]
+senders = ["tiles"]
+link = "{{coins_url}}"
+why = "You get this because you own this tile."
+
+# What the picture is called; without one, "Your tile".
+[[params]]
+name = "name"
+type = "text"
+max_len = 60
+
+# The tile on the wall (`/tiles/@x,y`).
+[[params]]
+name = "tile_url"
+type = "url"
+
+# The picture, from the CDN; missing where it is not served over https.
+[[params]]
+name = "picture_url"
+type = "url"
+allow_hosts = ["cdn.baldosa.app"]
+required = false
+
+# The day it comes down, as people read it.
+[[params]]
+name = "ends_on"
+type = "text"
+max_len = 40
+
+# How long the tile waits for its owner after that, e.g. "3 days".
+[[params]]
+name = "held_for"
+type = "text"
+max_len = 20
+
+# Their coins in Baldosa.
+[[params]]
+name = "coins_url"
+type = "url"
+
+[sample]
+name = "Pots by Leila"
+tile_url = "https://baldosa.app/tiles/@-12,40"
+picture_url = "https://cdn.baldosa.app/i/01930000-0000-7000-8000-000000000003/512.webp"
+ends_on = "Monday 12 April"
+held_for = "3 days"
+coins_url = "https://baldosa.app/tiles/coins"

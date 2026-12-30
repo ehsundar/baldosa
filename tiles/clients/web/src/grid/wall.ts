@@ -118,6 +118,8 @@ export interface WallOptions {
   readonly onViewChange?: (centre: Tile, zoomDp: number) => void;
   /** A user-facing status line (e.g. the wall could not be loaded), or `null` when all is well. */
   readonly onStatus?: (message: string | null) => void;
+  /** Whether the picture of this listing stays hidden here: its tile shows its colour only. */
+  readonly isHidden?: (listing: string) => boolean;
 }
 
 export interface FrameStats {
@@ -850,6 +852,7 @@ export class Wall {
         }
         const relX = tile.x + d.offset_x - camera.x;
         const relY = tile.y + d.offset_y - camera.y;
+        if (this.opts.isHidden?.(tile.listing)) continue;
         if (this.drawBestImage(tile.image, lod, relX, relY)) imagesDrawn += 1;
       }
     }
@@ -944,7 +947,8 @@ export class Wall {
         colour = null;
       }
     }
-    return { colour, images: chunkTile && lod > 0 ? imageLevels(chunkTile.image, lod) : [] };
+    const shows = chunkTile && lod > 0 && !this.opts.isHidden?.(chunkTile.listing);
+    return { colour, images: shows ? imageLevels(chunkTile.image, lod) : [] };
   }
 
   /** The light on the selected tile, unless the shell has put one elsewhere. */
@@ -1091,6 +1095,7 @@ export class Wall {
         ) {
           continue;
         }
+        if (this.opts.isHidden?.(tile.listing)) continue;
         const dx = tile.x + d.offset_x + 0.5 - camera.x;
         const dy = tile.y + d.offset_y + 0.5 - camera.y;
         candidates.push({ image: tile.image, dist: dx * dx + dy * dy });

@@ -65,6 +65,7 @@ unknown_device` means that the device has to register again.
 | Its owner removes it, or it lets go | Its session ends at once, and it is free |
 | Its owner signs out everywhere or is suspended | The session has ended; at its next request the device is free |
 | It was erased while nobody owned it | It gets a new code; unfinished pairings are void |
+| Its owner deleted their account | It is nobody's again and gets a new code ([ADR-0070](../../docs/adr/0070-deleting-an-account.md)) |
 | It was erased while someone owned it | It is refused until the owner removes it on the website |
 
 ## 5. Limits

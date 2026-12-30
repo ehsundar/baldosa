@@ -123,6 +123,56 @@ pub async fn erase_in(
     Ok(true)
 }
 
+/// What a person's own wish to be gone comes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Deleted {
+    Done,
+    NoSuchPerson,
+    /// They look after something: a role that others gave them has to be taken back first.
+    HasRoles,
+}
+
+/// Deletes `id`'s account at their own wish (ADR-0070), publishing `user.erased`: every app forgets them.
+pub async fn delete_account(
+    db: &PgPool,
+    publisher: &bus::Publisher,
+    default_roles: &[String],
+    id: Uuid,
+) -> Result<Deleted, PeopleError> {
+    let roles = repo::roles_of(db, id).await?;
+    if roles.iter().any(|r| !default_roles.contains(r)) {
+        return Ok(Deleted::HasRoles);
+    }
+    let mut tx = db.begin().await?;
+    if !repo::delete_user(&mut tx, id).await? {
+        return Ok(Deleted::NoSuchPerson);
+    }
+    events::erased(publisher, &mut tx, id).await?;
+    tx.commit().await?;
+    tracing::info!(user = %id, "account deleted at their own wish");
+    Ok(Deleted::Done)
+}
+
+/// Gives a person the name they chose, publishing `user.updated` when it changed; `false`: no such person.
+pub async fn rename(
+    db: &PgPool,
+    publisher: &bus::Publisher,
+    max: usize,
+    id: Uuid,
+    name: &str,
+) -> Result<bool, PeopleError> {
+    let name = normalise_name(Some(name), max)?.ok_or(PeopleError::InvalidName)?;
+    let mut tx = db.begin().await?;
+    let Some(changed) = repo::rename(&mut tx, id, &name).await? else {
+        return Ok(false);
+    };
+    if changed {
+        events::updated(publisher, &mut tx, id).await?;
+    }
+    tx.commit().await?;
+    Ok(true)
+}
+
 /// [`erase_in`] in a transaction of its own.
 pub async fn erase(db: &PgPool, publisher: &bus::Publisher, id: Uuid) -> Result<bool, PeopleError> {
     let mut tx = db.begin().await?;

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rentals r\n            SET paused_at = NULL, pause_secs = NULL, updated_at = now(),\n                period = tstzrange(lower(period), upper(period) - u.unused),\n                blocking_period = tstzrange(lower(period), upper(blocking_period) - u.unused)\n           FROM (SELECT id, make_interval(secs => greatest(0, pause_secs\n                            - extract(epoch FROM now() - paused_at))::double precision) AS unused\n                   FROM rentals WHERE id = $1 AND paused_at IS NOT NULL) u\n          WHERE r.id = u.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8c38e25d91c5c04598256e0766ad61b49f5f0e0dfd7bbf57e5dda2f0ce7b4b06"
+}

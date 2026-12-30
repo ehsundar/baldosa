@@ -297,6 +297,11 @@ export interface components {
             move_steps: number;
             /**
              * Format: int32
+             * @description The most days a tile waits while its picture is off the wall because we took it down.
+             */
+            pause_max_days: number;
+            /**
+             * Format: int32
              * @description Rentals reminded per pass.
              */
             reminders_per_pass: number;
@@ -317,9 +322,13 @@ export interface components {
             /** Format: int32 */
             description_max: number;
             /** Format: int32 */
+            hidden_reason_max: number;
+            /** Format: int32 */
             link_url_max: number;
             /** Format: int32 */
             listings_per_user: number;
+            /** Format: int32 */
+            name_max: number;
             /** Format: int32 */
             report_reason_max: number;
             /** Format: int32 */

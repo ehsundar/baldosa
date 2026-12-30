@@ -1,5 +1,5 @@
 {
-  "bui": "1.7",
+  "bui": "1.8",
   "fixtures": [
     {
       "conforms": true,
@@ -304,6 +304,22 @@
       "kind": "screen",
       "name": "component.pictures",
       "since": "1.7"
+    },
+    {
+      "conforms": true,
+      "description": "BUI 1.8. Two questions, closed: \"What are coins?\" and \"Who can see my picture?\", each with a mark that it opens. A tap opens one and shows its text under it; another closes it. Clients without 1.8 show both texts.",
+      "file": "component.section_folded.json",
+      "kind": "screen",
+      "name": "component.section_folded",
+      "since": "1.8"
+    },
+    {
+      "conforms": true,
+      "description": "BUI 1.8. A form with one switch, \"A tile is about to come down\", on, with \"One email, the day before\" in small under it. Switching it submits the form at once. Clients without 1.8 show the switch without the small text.",
+      "file": "component.toggle_saves.json",
+      "kind": "screen",
+      "name": "component.toggle_saves",
+      "since": "1.8"
     },
     {
       "conforms": true,

@@ -25,6 +25,14 @@ pub struct IdentityUser {
 #[error("identity service unavailable: {0}")]
 pub struct IdentityUnavailable(pub String);
 
+/// What a person is told when identity does not answer.
+impl From<IdentityUnavailable> for ApiError {
+    fn from(e: IdentityUnavailable) -> Self {
+        tracing::warn!(error = %e, "identity service unavailable");
+        Self::Unavailable("Your account cannot be changed right now. Try again shortly.")
+    }
+}
+
 #[derive(Clone)]
 pub struct IdentityClient {
     base: String,
@@ -70,6 +78,42 @@ impl IdentityClient {
                     .map_err(|e| IdentityUnavailable(format!("unreadable profile: {e}")))
             }
             reqwest::StatusCode::NOT_FOUND => Ok(None),
+            s => Err(IdentityUnavailable(format!("status {s}"))),
+        }
+    }
+
+    /// Gives the person the name they chose; `false` when identity does not take it.
+    pub async fn rename(&self, user: Uuid, name: &str) -> Result<bool, IdentityUnavailable> {
+        let url = format!("{}/internal/users/{user}", self.base);
+        let resp = self
+            .http
+            .patch(&url)
+            .bearer_auth(&self.secret)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(serde_json::json!({ "name": name }).to_string())
+            .send()
+            .await
+            .map_err(|e| IdentityUnavailable(e.to_string()))?;
+        match resp.status() {
+            s if s.is_success() => Ok(true),
+            reqwest::StatusCode::UNPROCESSABLE_ENTITY => Ok(false),
+            s => Err(IdentityUnavailable(format!("status {s}"))),
+        }
+    }
+
+    /// Deletes the person's account, in every app (ADR-0070); `false` while they look after something.
+    pub async fn delete_account(&self, user: Uuid) -> Result<bool, IdentityUnavailable> {
+        let url = format!("{}/internal/users/{user}", self.base);
+        let resp = self
+            .http
+            .delete(&url)
+            .bearer_auth(&self.secret)
+            .send()
+            .await
+            .map_err(|e| IdentityUnavailable(e.to_string()))?;
+        match resp.status() {
+            s if s.is_success() => Ok(true),
+            reqwest::StatusCode::CONFLICT => Ok(false),
             s => Err(IdentityUnavailable(format!("status {s}"))),
         }
     }

@@ -5,6 +5,7 @@
 //! | Route | Shows |
 //! |---|---|
 //! | `/admin` | Overview: configuration problems, templates without copy |
+//! | `/admin/contact…` | What people wrote to us, and the answers ([`contact`]) |
 //! | `/admin/messages…`, `/admin/outbox…` | Messages and the dev connector's outbox ([`messages`]) |
 //! | `/admin/templates…` | Templates and their copy ([`templates`]) |
 //! | `/admin/campaigns…` | Campaigns: compose, test, schedule, start, pause, cancel ([`campaigns`]) |
@@ -12,6 +13,7 @@
 
 pub mod actions;
 pub mod campaigns;
+pub mod contact;
 pub mod messages;
 pub mod screens;
 pub mod suppressions;
@@ -26,6 +28,7 @@ pub fn admin_section() -> bui_server::admin::Section {
     bui_server::admin::Section::new(crate::auth::APP, "Messaging")
         .icon(bui::Icon::Inbox)
         .entry("Overview", "/admin", bui::Icon::Info)
+        .entry("Write to us", "/admin/contact", bui::Icon::Mail)
         .entry("Messages", "/admin/messages", bui::Icon::Inbox)
         .entry("Templates", "/admin/templates", bui::Icon::Mail)
         .entry("Campaigns", "/admin/campaigns", bui::Icon::Mail)

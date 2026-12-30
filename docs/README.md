@@ -206,6 +206,11 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0064](adr/0064-stats-count-from-the-bus.md) | Stats is an app that counts from the bus: the web sends events in batches, each becomes a message under the topic of its type; counts only, nobody's trail | Accepted |
 | [0065](adr/0065-any-number-of-days-and-taking-a-tile-down.md) | A tile is lit for any number of days, and its renter can take it down; no coins come back | Accepted |
 | [0066](adr/0066-coins-inside-an-app-and-asking-for-them.md) | The store answers the coins screens inside Baldosa; people can ask for coins, a person answers; messages to a role | Accepted |
+| [0067](adr/0067-write-to-us-and-messages-to-an-address.md) | "Write to us" is one form of messaging's inside every app, also for visitors; a message may go to an address | Accepted |
+| [0068](adr/0068-anyone-can-report-and-owners-are-told-why.md) | Anyone can report a picture; an owner is told why theirs was taken down, and its days wait | Accepted |
+| [0069](adr/0069-sign-in-by-email.md) | Sign-in with a link or a code by email, in the browser that asked for it; the admin site stays with Google | Accepted |
+| [0070](adr/0070-deleting-an-account.md) | People change their name and delete their account themselves; every app forgets them from one event; the ledger stays | Accepted |
+| [0071](adr/0071-link-previews-from-the-server.md) | A link to a tile shows its picture in messages: the gateway sends preview programs to a head-only page | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md).

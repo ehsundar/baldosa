@@ -18,7 +18,7 @@ use crate::{
         actions::{FIX_FIELDS, integer, reused_key, text, uuid, with_queued},
         screens::{
             admin::{
-                area_key, item_key,
+                area_key, hide, item_key,
                 users::{AMOUNT, MEMO, QUERY, USER_ID, grant_form, search_form},
                 wallet::ATTENTION_ID,
                 world::{self, EDGES},
@@ -170,14 +170,28 @@ pub fn user_reactivate<'a>(
 
 async fn moderate(ctx: &UiCtx, values: Params, visible: bool) -> Result<ActionResult, ApiError> {
     let admin = ctx.user()?;
-    let Some(listing) = uuid(&values, "listing_id") else {
+    let Some(listing) = uuid(&values, hide::LISTING_ID) else {
         return Ok(not_found("listing"));
     };
     let actor = Actor::Admin(admin.user_id);
     let outcome = if visible {
-        admin::unhide_listing(&ctx.state.db, &ctx.config().limits.bus, actor, listing).await
+        admin::unhide_listing(&ctx.state.db, ctx.config(), actor, listing).await
     } else {
-        admin::hide_listing(&ctx.state.db, &ctx.config().limits.bus, actor, listing).await
+        if let Some(r) = hide::hide_form(ctx.config(), listing).invalid_result(&values, FIX_FIELDS)
+        {
+            return Ok(r);
+        }
+        let Some(words) = hide::sentence(&text(&values, hide::WHY), &text(&values, hide::WORDS))
+        else {
+            return Ok(ActionResult::invalid(
+                [(
+                    hide::WORDS.to_owned(),
+                    "Tell them why, in your own words.".to_owned(),
+                )],
+                FIX_FIELDS,
+            ));
+        };
+        admin::hide_listing(&ctx.state.db, ctx.config(), actor, listing, &words).await
     };
     let m = match outcome {
         Ok(m) => m,
@@ -187,10 +201,10 @@ async fn moderate(ctx: &UiCtx, values: Params, visible: bool) -> Result<ActionRe
         Err(ModerationError::Database(e)) => return Err(e.into()),
     };
     let toast = match (m.changed, visible) {
-        (true, false) => "Listing hidden.",
-        (true, true) => "Listing visible again.",
-        (false, false) => "Listing was already hidden.",
-        (false, true) => "Listing was already visible.",
+        (true, false) => "It\u{2019}s off the wall.",
+        (true, true) => "It\u{2019}s back on the wall.",
+        (false, false) => "It was off the wall already.",
+        (false, true) => "It was on the wall already.",
     };
     let mut keys = vec![
         Key::listing(listing),
@@ -201,15 +215,17 @@ async fn moderate(ctx: &UiCtx, values: Params, visible: bool) -> Result<ActionRe
     if let Some(owner) = m.owner {
         keys.push(item_key("users", owner));
     }
-    Ok(with_queued(
-        ActionResult::ok()
-            .toast(toast, Tone::Neutral)
-            .invalidate(keys),
-        &m.queued,
-    ))
+    let mut result = ActionResult::ok()
+        .toast(toast, Tone::Neutral)
+        .invalidate(keys);
+    if !visible {
+        // The sheet that asked why.
+        result = result.then(Action::dismiss());
+    }
+    Ok(with_queued(result, &m.queued))
 }
 
-/// `admin.listing.hide {listing_id}`.
+/// `admin.listing.hide {listing_id, why, words}` ([`hide::hide_form`]).
 pub fn listing_hide<'a>(
     ctx: &'a UiCtx,
     values: Params,

@@ -1,0 +1,30 @@
+# Sent by Baldosa when an admin takes a picture off the wall (ADR-0068). It cannot be switched off.
+id = "tiles.picture-hidden"
+name = "We took a picture off the wall"
+category = "transactional"
+channels = ["inbox", "email"]
+senders = ["tiles"]
+link = "{{tile_url}}"
+why = "You get this because you own this tile."
+
+# What the picture is called; without one, "Your tile".
+[[params]]
+name = "name"
+type = "text"
+max_len = 60
+
+# The tile on the wall (`/tiles/@x,y`).
+[[params]]
+name = "tile_url"
+type = "url"
+
+# What the admin wrote.
+[[params]]
+name = "reason"
+type = "text"
+max_len = 300
+
+[sample]
+name = "Biscuit needs a walker"
+tile_url = "https://baldosa.app/tiles/@-12,40"
+reason = "Your link asks people for bank details. Change it, then ask us to look again."

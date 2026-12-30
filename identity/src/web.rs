@@ -53,6 +53,9 @@ pub struct LoginQuery {
     /// `login`: show the sign-in even when already signed in (switch account).
     #[serde(default)]
     pub prompt: Option<String>,
+    /// Straight to one way of signing in, where the app offers it (`google`, `email`).
+    #[serde(default)]
+    pub method: Option<String>,
 }
 
 /// `GET /auth/login?app=tiles&return_to=/tiles/@3,4`: signs the browser in, then returns to a
@@ -78,9 +81,10 @@ pub async fn login(
     Ok(script_page(
         &format!("Sign in to {}", app.name),
         &format!(
-            r#"data-step="start" data-app="{}" data-return-to="{}" data-prompt="{prompt}""#,
+            r#"data-step="start" data-app="{}" data-return-to="{}" data-prompt="{prompt}" data-method="{}""#,
             escape(&q.app),
             escape(&return_to),
+            escape(q.method.as_deref().unwrap_or_default()),
         ),
     ))
 }
@@ -110,12 +114,13 @@ pub async fn current_session(
     }
 }
 
-/// Opens a sign-in flow and either goes straight to the provider (a single method, or
-/// `skip_chooser`) or shows the chooser.
+/// Opens a sign-in flow and either goes straight to the way of signing in that was asked for (or the only
+/// one, or the first with `skip_chooser`) or shows the chooser.
 pub async fn start_flow(
     state: &AppState,
     app: &AppConfig,
     flow: &NewFlow<'_>,
+    method: Option<&str>,
 ) -> Result<Response, PageError> {
     let config = &state.config;
     let methods = config.methods_for(app);
@@ -134,11 +139,12 @@ pub async fn start_flow(
         OffsetDateTime::now_utc() + Duration::seconds(ttl),
     )
     .await?;
-    let straight = first == "google" && (methods.len() == 1 || app.skip_chooser);
-    if straight {
-        google_redirect(state, &token, &hash).await
-    } else {
-        Ok(chooser(app, &methods, &token))
+    let asked = methods.iter().copied().find(|m| Some(*m) == method);
+    let straight = asked.or((methods.len() == 1 || app.skip_chooser).then_some(first));
+    match straight {
+        Some("google") => google_redirect(state, &token, &hash).await,
+        Some(crate::email::METHOD) => Ok(crate::email::ask(app, &token, "", None)),
+        _ => Ok(chooser(app, &methods, &token)),
     }
 }
 
@@ -152,6 +158,9 @@ fn chooser(app: &AppConfig, methods: &[&str], flow: &str) -> Response {
         match *m {
             "google" => body.push_str(&format!(
                 r#"<a class="button" href="/auth/google/start?flow={flow}">Continue with Google</a>"#,
+            )),
+            "email" => body.push_str(&format!(
+                r#"<a class="button second" href="/auth/email?flow={flow}">Email me a link</a>"#,
             )),
             "dev" => body.push_str(&format!(
                 r#"<form method="post" action="/auth/dev">
@@ -420,6 +429,7 @@ pub async fn complete(
         &flow.redirect_uri,
         &flow.code_challenge,
         OffsetDateTime::now_utc() + Duration::seconds(limits.auth_code_ttl_secs),
+        provider == crate::email::METHOD,
     )
     .await?;
     let target = redirect_with(

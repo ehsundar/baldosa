@@ -427,6 +427,12 @@ pub fn group(children: Vec<Component>) -> Section {
 }
 
 impl Section {
+    /// Only the title shows until somebody opens it (BUI 1.8).
+    pub fn folded(mut self) -> Self {
+        self.folded = true;
+        self
+    }
+
     pub fn footer(mut self, text: impl Into<String>) -> Self {
         self.footer = Some(text.into());
         self
@@ -1026,6 +1032,18 @@ pub fn toggle(name: impl Into<String>, label: impl Into<String>, value: bool) ->
 }
 
 impl Toggle {
+    /// What it is about, in small under the label (BUI 1.8).
+    pub fn help(mut self, text: impl Into<String>) -> Self {
+        self.help = Some(text.into());
+        self
+    }
+
+    /// Submits as soon as it is switched (BUI 1.8).
+    pub fn on_change(mut self, submit: Action) -> Self {
+        self.on_change = Some(submit);
+        self
+    }
+
     pub fn disabled(mut self) -> Self {
         self.disabled = true;
         self
@@ -1552,7 +1570,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&screen).unwrap(),
             json!({
-                "bui": "1.7", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
+                "bui": "1.8", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
                 "presentation": "sheet", "detents": ["medium", "large"],
                 "refresh": { "on_appear": true, "keys": ["tile:3:-4"] },
                 "toolbar": [{ "type": "icon_button", "icon": "share", "label": "Share",

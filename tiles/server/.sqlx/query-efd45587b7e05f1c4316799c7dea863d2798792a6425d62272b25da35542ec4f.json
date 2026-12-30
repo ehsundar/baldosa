@@ -1,0 +1,117 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id AS rental_id, r.x, r.y, upper(r.period) AS \"end!\",\n                  upper(r.blocking_period) AS \"blocked_until!\", r.listing_id,\n                  l.title AS \"title?\",\n                  i.id AS \"tile_image_id?\",\n                  COALESCE(l.accent_color, i.accent_color) AS \"accent?\",\n                  r.paused_at IS NOT NULL AS \"paused!\"\n           FROM rentals r\n           LEFT JOIN listings l ON l.id = r.listing_id\n           LEFT JOIN listing_images li ON li.listing_id = l.id AND li.position = 0\n           LEFT JOIN images i ON i.id = li.image_id AND i.status = 'ready'\n           WHERE r.renter_id = $1 AND r.status IN ('active', 'grace')\n             AND upper(r.blocking_period) > $2\n           ORDER BY upper(r.period), r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rental_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "end!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "blocked_until!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "listing_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "listing_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "title?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "tile_image_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "accent?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "paused!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      true,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "efd45587b7e05f1c4316799c7dea863d2798792a6425d62272b25da35542ec4f"
+}

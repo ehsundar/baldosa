@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE messages SET status = 'skipped', skip_reason = $2, planned_at = now(), address = NULL,\n                params = CASE WHEN address IS NULL THEN params ELSE '{}' END\n          WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe8e1598a026a35b8455f2864171c9399e9b807f6b8d11b6edd4e8e9c157db12"
+}

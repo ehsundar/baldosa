@@ -919,6 +919,21 @@ mod admin {
             s.validate(&policy())
                 .unwrap_or_else(|e| panic!("{}: {e:?}", s.route));
         }
+        // A private message says that it is one, not what is in it.
+        let secret = publish(
+            &pool,
+            Message::new("shop.order.paid", json!({ "code": "482913" })).private(),
+        )
+        .await;
+        let page = bus::admin::message(&pool, secret.id)
+            .await
+            .unwrap()
+            .unwrap();
+        let page = serde_json::to_string(&page).unwrap();
+        assert!(
+            page.contains("Private:") && !page.contains("482913"),
+            "{page}"
+        );
         assert!(
             bus::admin::message(&pool, uuid::Uuid::nil())
                 .await

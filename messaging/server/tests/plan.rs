@@ -345,6 +345,11 @@ async fn invitations_follow_consent_and_caps(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn planning_waits_for_copy_and_skips_who_it_cannot_reach(pool: PgPool) {
     let w = world(&pool, |c| c).await;
+    copy(&pool).await;
+    sqlx::query("UPDATE copies SET status = 'refused'")
+        .execute(&pool)
+        .await
+        .unwrap();
     let ana = w.add(person("ana@example.com", None, false, "active"));
     let ben = w.add(person("ben@example.com", Some("Ben"), true, "active"));
     let sue = w.add(person("sue@example.com", None, true, "suspended"));
@@ -353,7 +358,7 @@ async fn planning_waits_for_copy_and_skips_who_it_cannot_reach(pool: PgPool) {
     let suspended = w.invite("k3", sue, ben).await;
     w.settle().await;
 
-    // No copy yet: retried (still requested, nothing in the inbox).
+    // The CMS sent copy, but none that is valid: retried (still requested, nothing in the inbox).
     assert_eq!(message(&pool, waiting).await, ("requested".into(), None));
     let error: Option<String> = sqlx::query_scalar(
         "SELECT a.error FROM bus.attempts a JOIN bus.deliveries d ON d.id = a.delivery_id
@@ -377,6 +382,59 @@ async fn planning_waits_for_copy_and_skips_who_it_cannot_reach(pool: PgPool) {
         message(&pool, suspended).await,
         ("skipped".into(), Some("the person is suspended".into()))
     );
+}
+
+/// A sign-in link goes out before `cms seed` ran, no admin can read its code, and it is forgotten once it is sent.
+#[sqlx::test(migrations = false)]
+async fn a_code_to_an_address_goes_out_unseen_and_is_forgotten(pool: PgPool) {
+    let scripted = Arc::new(Scripted::new("scripted", Channel::Email));
+    let w = world(&pool, |c| c.with(scripted.clone())).await;
+    let params = json!({
+        "app": "Baldosa", "greeting": "Welcome back", "code": "482 913", "lasts": "15 minutes",
+        "link": "https://baldosa.app/auth/email/open?t=x7Zk",
+    });
+    let request = MessageRequest::to_address(
+        "identity.sign-in-link",
+        "sam@example.com",
+        params.as_object().cloned().unwrap(),
+    );
+    let s = &w.state;
+    let mut tx = pool.begin().await.unwrap();
+    let queued = requests::accept(
+        &mut tx,
+        &s.publisher,
+        &s.config,
+        &s.templates,
+        "identity",
+        "k1",
+        &request,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let id = queued[0].message_id;
+    let page = w.screen(&format!("/admin/messages/{id}")).await.to_string();
+    assert!(page.contains("Not shown"), "{page}");
+    assert!(
+        !page.contains("482 913") && !page.contains("x7Zk"),
+        "{page}"
+    );
+
+    w.settle().await;
+    assert_eq!(email(&pool, id).await, ("sent".into(), None));
+    let calls = scripted.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].address,
+        messaging::connectors::Address::Email("sam@example.com".into())
+    );
+    let (address, params): (Option<String>, serde_json::Value) =
+        sqlx::query_as("SELECT address, params FROM messages WHERE id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((address, params), (None, json!({})));
 }
 
 #[sqlx::test(migrations = false)]

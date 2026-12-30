@@ -91,11 +91,36 @@ struct UserMsg {
     user_id: Uuid,
 }
 
-/// `identity.user.erased`: removes the person from every page shared with them (their id and email).
+/// `identity.user.erased`: removes the person from every page shared with them (their id and email), and what is
+/// theirs: their documents (the apps that show them hear of it) and pictures. `cleanup` takes the files.
 pub async fn forget_person(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let m: UserMsg = msg.payload_as()?;
-    let n = crate::content::repo::erase_shares_of(ctx.tx(), m.user_id).await?;
-    Ok(Outcome::done_with(json!({ "shares": n })))
+    let shares = crate::content::repo::erase_shares_of(ctx.tx(), m.user_id).await?;
+    let s = ctx
+        .state::<Arc<Services>>()
+        .ok_or_else(|| HandlerError::fatal("the bus was built without the CMS's services"))?
+        .clone();
+    let documents = crate::documents::repo::ids_of(ctx.tx(), m.user_id).await?;
+    for id in &documents {
+        let Some(doc) = crate::documents::repo::lock(ctx.tx(), *id).await? else {
+            continue;
+        };
+        let Some(t) = s.templates.get(&doc.template) else {
+            continue;
+        };
+        crate::documents::repo::delete(ctx.tx(), *id).await?;
+        crate::documents::events::deleted(ctx.tx(), &s.publisher, t, &doc).await?;
+    }
+    // The next clean-up takes what nothing else shows, however new it is.
+    sqlx::query!(
+        "UPDATE images SET created_at = '2000-01-01T00:00:00Z' WHERE owner_id = $1",
+        m.user_id
+    )
+    .execute(ctx.tx())
+    .await?;
+    Ok(Outcome::done_with(
+        json!({ "shares": shares, "documents": documents.len() }),
+    ))
 }
 
 #[derive(Deserialize)]

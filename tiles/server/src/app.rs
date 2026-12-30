@@ -16,7 +16,8 @@ use crate::{
     auth::{identity::IdentityClient, session},
     config::Config,
     error::ApiError,
-    routes::{auth as auth_routes, config as config_route, health, me, openapi},
+    ratelimit::RateLimiter,
+    routes::{auth as auth_routes, config as config_route, health, me, openapi, preview},
     storage::Storage,
     store::client::StoreClient,
     ui,
@@ -33,6 +34,8 @@ pub struct AppState {
     pub storage: Storage,
     /// The platform wallet's client (balances, holds, grants).
     pub wallet: StoreClient,
+    /// Who has reported lately (`limits.rate.reports_per_address`).
+    pub reporters: Arc<RateLimiter<std::net::IpAddr>>,
 }
 
 impl AppState {
@@ -42,6 +45,7 @@ impl AppState {
             identity: IdentityClient::new(&config),
             storage: Storage::new(&config.storage),
             wallet: StoreClient::new(&config),
+            reporters: Arc::new(RateLimiter::new(config.limits.rate.reports_per_address)),
             db,
             config: Arc::new(config),
         })
@@ -60,6 +64,7 @@ pub fn router(state: AppState) -> anyhow::Result<Router> {
         .route("/v1/openapi.json", get(openapi::get_openapi))
         .route("/v1/auth/session", get(auth_routes::get_session))
         .route("/v1/me", get(me::get_me))
+        .route("/v1/preview/{at}", get(preview::get_preview))
         .route(bui_server::admin::ROUTE, get(ui::get_admin_section))
         .route("/v1/ui/theme", get(ui::get_theme))
         .route("/v1/ui/screens/{*route}", get(ui::get_screen))

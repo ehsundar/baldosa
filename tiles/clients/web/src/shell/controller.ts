@@ -44,11 +44,13 @@ import { setWelcomed, WELCOME_TICK_MS, WelcomeClock, welcomed } from './welcome-
 import {
   Navigator,
   shellSearch,
+  tileKey,
   type Entry,
   type LocalScreens,
   type ShellUi,
   type WallPort,
 } from './navigator';
+import { ReportedPictures, reportedSheet, shownAnyway } from './reported';
 import { Router } from './router';
 import { DEFAULT_THEME, storeTheme, storedTheme } from './theme';
 import { buiMajor, loadTileSheet } from './tile-sheet';
@@ -225,6 +227,7 @@ export class ShellController {
   private opened: string | null = null;
   /** The tile a link opened, until something else is looked at. */
   private linked: Tile | null = null;
+  private readonly reported = new ReportedPictures(localStorageOrNull());
   private readonly covers = new Covers((insets) => this.wall?.setInsets(insets));
 
   constructor(private readonly ports: ViewPorts) {}
@@ -303,6 +306,7 @@ export class ShellController {
       canvas,
       config,
       fetchFn,
+      isHidden: this.reported.has,
       onSelect: (selection, byUser) => {
         this.handleSelect(selection, byUser);
       },
@@ -441,6 +445,7 @@ export class ShellController {
       history: appHistory,
       location: appLocation,
       ui: this.shellUi(),
+      installed: () => window.matchMedia('(display-mode: standalone)').matches,
       leaveToSignIn: (route) => {
         location.assign(signInHref(authUrls(config).signInUrl, withBase(route)));
       },
@@ -452,6 +457,8 @@ export class ShellController {
         if (info === undefined) throw new Error('The tile could not be loaded.');
         this.opened = info?.listing ?? null;
         if (info) this.stats?.recordOnce('tiles.tile_opened', { listing_id: info.listing });
+        if (info && this.reported.has(info.listing))
+          return reportedSheet(tile.x, tile.y, info.listing);
         const linked = this.linked?.x === tile.x && this.linked.y === tile.y;
         const beside = linked && !auth.signedIn ? wall?.findFree(tile, { maxSteps: 1 }) : null;
         return loadTileSheet(
@@ -467,11 +474,16 @@ export class ShellController {
             fetchFn,
             cdnBaseUrl: config.cdn_base_url,
             major: buiMajor(wall?.buiBaseline),
-            signedIn: auth.signedIn,
             imagePx: config.limits.images.variant_sizes_px.at(-1) ?? 0,
             shareUrl: location.origin + withBase(formatDeepLink(tile.x, tile.y, null)),
           },
         );
+      },
+      onDone: (action, values) => {
+        const listing = values.listing_id;
+        if (action !== 'listing.report' || typeof listing !== 'string') return;
+        this.reported.add(listing);
+        this.wall?.requestFrame();
       },
       onChange: () => {
         this.syncStack();
@@ -562,7 +574,7 @@ export class ShellController {
       nav.closeAll();
       return;
     }
-    if (nav.top?.route === route) return;
+    if (nav.top?.route.split('?')[0] === route) return;
     nav.closeAll();
     void nav.navigate(route, null);
   }
@@ -661,11 +673,24 @@ export class ShellController {
       this.startHanging();
       return true;
     }
+    const anyway = shownAnyway(route);
+    if (anyway) {
+      void this.showAnyway(anyway);
+      return true;
+    }
     const tile = newPictureTile(route);
     if (!tile || !this.hang) return false;
     this.navigator?.closeAll();
     this.wall?.select(null, false);
     return this.hang.start(tile);
+  }
+
+  /** "Show it anyway" on a picture they reported. */
+  private async showAnyway(tile: Tile): Promise<void> {
+    const info = await this.wall?.tileAt(tile, TILE_CHUNK_WAIT_MS);
+    if (info) this.reported.forget(info.listing);
+    this.wall?.requestFrame();
+    this.navigator?.invalidate([tileKey(tile)]);
   }
 
   /** Whoever has saved pictures chooses among them first, and has no draft to finish. */
@@ -712,8 +737,8 @@ export class ShellController {
       media: { api: fakeMedia?.api ?? httpMediaApi(api), put: fakeMedia?.put ?? xhrPut() },
       rules: this.rules,
       user: () => auth.user?.id ?? null,
-      signIn: () => {
-        location.assign(signInHref(authUrls(config).signInUrl, withBase('/')));
+      signIn: (method) => {
+        location.assign(signInHref(authUrls(config).signInUrl, withBase('/'), method));
       },
       post: (action, body, key) => api.action(action, body, key),
       run: async (action) => {

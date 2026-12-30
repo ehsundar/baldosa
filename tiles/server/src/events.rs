@@ -8,7 +8,7 @@
 //! | Topic | Key | Payload |
 //! |---|---|---|
 //! | `listing.hidden`, `listing.unhidden` | listing id | `listing_id`, `owner_id`, `by` (the admin) |
-//! | `listing.reported` | listing id | `listing_id`, `report_id`, `reporter_id` |
+//! | `listing.reported` | listing id | `listing_id`, `report_id`, `reporter_id` (null: not signed in) |
 //! | `report.resolved` | listing id | `listing_id`, `report_id`, `by` |
 //! | `rental.started` | renter id | `rental_id`, `renter_id`, `x`, `y`, `listing_id`, `started`, `until`, `paid_with` (`coins` / `pass`) |
 //! | `rental.renewed` | renter id | `rental_id`, `renter_id`, `x`, `y`, `listing_id`, `started`, `until`, `paid_with` |
@@ -46,8 +46,22 @@ pub async fn publish(
     key: impl Into<String>,
     payload: Value,
 ) -> Result<(), sqlx::Error> {
+    send(
+        conn,
+        limits,
+        bus::Message::new(topic, payload).key(key.into()),
+    )
+    .await
+}
+
+/// Publishes `message` in the caller's transaction: an event, or a request for messaging ([`crate::mail`]).
+pub async fn send(
+    conn: &mut PgConnection,
+    limits: &bus::Limits,
+    message: bus::Message,
+) -> Result<(), sqlx::Error> {
     bus::Publisher::new(crate::db::SCHEMA, limits.clone())
-        .publish(conn, bus::Message::new(topic, payload).key(key.into()))
+        .publish(conn, message)
         .await
         .map(|_| ())
         .map_err(|e| match e {

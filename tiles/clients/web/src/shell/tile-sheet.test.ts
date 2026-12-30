@@ -95,7 +95,7 @@ describe('tile sheet', () => {
     expect(merged.toolbar).toEqual(mergePart(publicTile, own).toolbar);
   });
 
-  it("loads an occupied tile's ad from the CMS, and the actions only when signed in", async () => {
+  it("loads an occupied tile's ad from the CMS, and what this viewer can do", async () => {
     const adView: Screen = {
       bui: '1.0',
       id: 'content_document',
@@ -133,25 +133,28 @@ describe('tile sheet', () => {
       imagePx: 1024,
       shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
     };
-    const visitor = await loadTileSheet({ x: 3, y: -4, tile }, { ...deps, signedIn: false });
-    expect(urls).toEqual([
-      'https://api.test/v1/ui/screens/content/documents/00000000-0000-7000-8000-000000000001',
-      // How long it is lit.
-      'https://cdn.test/l/00000000-0000-7000-8000-000000000001/r5.json',
-    ]);
-    expect(visitor).toMatchObject({ id: 'tile', route: '/tile/3/-4', presentation: 'sheet' });
-    expect(visitor.body).toEqual(adView.body);
-    expect(visitor.refresh?.keys).toEqual([
+    const sheet = await loadTileSheet({ x: 3, y: -4, tile }, deps);
+    expect(urls.toSorted()).toEqual(
+      [
+        'https://api.test/v1/ui/screens/content/documents/00000000-0000-7000-8000-000000000001',
+        // How long it is lit.
+        'https://cdn.test/l/00000000-0000-7000-8000-000000000001/r5.json',
+        'https://api.test/v1/ui/screens/tile/3/-4/actions',
+      ].toSorted(),
+    );
+    expect(sheet).toMatchObject({ id: 'tile', route: '/tile/3/-4', presentation: 'sheet' });
+    expect(sheet.body).toEqual(adView.body);
+    expect(sheet.refresh?.keys).toEqual([
       'tile:3:-4',
       'listing:00000000-0000-7000-8000-000000000001',
       'content:00000000-0000-7000-8000-000000000001',
+      // What the part itself depends on.
+      'wallet',
     ]);
-    expect(visitor.footer).toBeUndefined();
-    const member = await loadTileSheet({ x: 3, y: -4, tile }, { ...deps, signedIn: true });
-    expect(urls).toContain('https://api.test/v1/ui/screens/tile/3/-4/actions');
-    expect(member.footer).toEqual(part.footer);
+    // The part's footer stands under it.
+    expect(sheet.footer).toEqual(part.footer);
     // The owner's "Edit ad" is the CMS's; Baldosa's copy of it is dropped.
-    expect(member.toolbar?.map((c) => (c as { label?: string }).label)).toEqual([
+    expect(sheet.toolbar?.map((c) => (c as { label?: string }).label)).toEqual([
       'Share',
       'Edit ad',
     ]);
@@ -161,7 +164,7 @@ describe('tile sheet', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const fetchFn = vi.fn((url: string) =>
       Promise.resolve(
-        url.includes('/content/')
+        url.includes('/content/') || url.includes('/actions')
           ? new Response('', { status: 502 })
           : new Response(JSON.stringify(publicTile)),
       ),
@@ -174,7 +177,6 @@ describe('tile sheet', () => {
         fetchFn,
         cdnBaseUrl: 'https://cdn.test',
         major: 1,
-        signedIn: false,
         imagePx: 1024,
         shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
       },
@@ -196,7 +198,6 @@ describe('tile sheet', () => {
         fetchFn,
         cdnBaseUrl: 'https://cdn.test',
         major: 1,
-        signedIn: false,
         imagePx: 1024,
         shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
       },
@@ -218,7 +219,6 @@ describe('tile sheet', () => {
         fetchFn,
         cdnBaseUrl: 'https://cdn.test',
         major: 1,
-        signedIn: false,
         imagePx: 1024,
         shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
       },
@@ -240,7 +240,6 @@ describe('tile sheet', () => {
         fetchFn,
         cdnBaseUrl: 'https://cdn.test',
         major: 1,
-        signedIn: true,
         imagePx: 1024,
         shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
       },
@@ -254,7 +253,6 @@ describe('tile sheet', () => {
         fetchFn,
         cdnBaseUrl: 'https://cdn.test',
         major: 1,
-        signedIn: true,
         imagePx: 1024,
         shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
       },
@@ -283,7 +281,7 @@ describe('tile sheet', () => {
       imagePx: 1024,
       shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
     };
-    const sheet = await loadTileSheet({ x: 3, y: -4, tile }, { ...deps, signedIn: true });
+    const sheet = await loadTileSheet({ x: 3, y: -4, tile }, deps);
     expect(sheet.title).toBe("Ehsan's bakery");
     expect(sheet.body).toEqual(fallbackTileSheet(3, -4, tile, 'https://cdn.test', 1024).body);
     expect(sheet.body?.[0]).toMatchObject({
@@ -309,7 +307,6 @@ describe('tile sheet', () => {
           fetchFn,
           cdnBaseUrl: 'https://cdn.test',
           major: 1,
-          signedIn: false,
           imagePx: 1024,
           shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
         },

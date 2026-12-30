@@ -186,6 +186,8 @@ pub struct ColourPickerProps {
 #[serde(rename_all = "snake_case")]
 pub enum SignInProvider {
     Google,
+    /// A link by email (BUI 1.8, ADR-0069).
+    Email,
 }
 
 /// Props of `sign_in`.

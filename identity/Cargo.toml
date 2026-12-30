@@ -19,6 +19,7 @@ clap = { version = "4", features = ["derive", "env"] }
 figment = { version = "0.10", features = ["toml", "env"] }
 futures = "0.3"
 getrandom = "0.3"
+messaging-client.workspace = true
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "form", "json"] }
 serde = { version = "1", features = ["derive"] }

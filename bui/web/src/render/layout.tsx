@@ -72,7 +72,33 @@ export function StackNode({ node }: { node: ComponentOf<'vstack'> | ComponentOf<
   );
 }
 
+/** A section that is closed until somebody opens it: questions and their answers. */
+function FoldedSection({ node }: { node: ComponentOf<'section'> }) {
+  return (
+    <details className="group border-b border-border last:border-b-0">
+      <summary className="flex min-h-15 cursor-pointer list-none items-center gap-3 py-3 text-body font-medium [&::-webkit-details-marker]:hidden">
+        <span className="flex-1">{str(node.title)}</span>
+        <span className="text-muted-foreground group-open:hidden">
+          <BuiIcon icon="add" />
+        </span>
+        <span className="hidden text-muted-foreground group-open:block">
+          <BuiIcon icon="minus" />
+        </span>
+      </summary>
+      <div className="flex flex-col gap-3 pb-4 text-muted-foreground">
+        <BuiChildren nodes={node.children} />
+        {typeof node.footer === 'string' && <p className="text-small">{node.footer}</p>}
+      </div>
+    </details>
+  );
+}
+
 export function SectionNode({ node }: { node: ComponentOf<'section'> }) {
+  if (node.folded === true && typeof node.title === 'string') return <FoldedSection node={node} />;
+  return <OpenSection node={node} />;
+}
+
+function OpenSection({ node }: { node: ComponentOf<'section'> }) {
   const inBox = useContext(InBox);
   const children: readonly unknown[] = Array.isArray(node.children) ? node.children : [];
   const hasChildren = children.length > 0;

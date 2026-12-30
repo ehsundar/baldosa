@@ -63,7 +63,7 @@ export interface HangPorts {
   /** The id of whoever is signed in. */
   readonly user: () => string | null;
   /** Leaves for the sign-in page and comes back to the wall. */
-  readonly signIn: () => void;
+  readonly signIn: (method: SignInMethod) => void;
   readonly post: (
     action: string,
     body: Record<string, FormValue>,
@@ -110,6 +110,9 @@ export function problemText(problem: Problem, rules: HangRules): { title: string
       };
   }
 }
+
+/** The ways of signing in that the flow offers. */
+export type SignInMethod = 'google' | 'email';
 
 export class HangFlow {
   private state: HangState = { step: null, tile: null, draft: null };
@@ -404,11 +407,11 @@ export class HangFlow {
   }
 
   /** To the sign-in page; again when they stopped it on the way and tap once more. */
-  async leave(): Promise<void> {
+  async leave(method: SignInMethod): Promise<void> {
     const draft = this.state.draft;
     if (!draft) return;
     await this.keep({ ...draft, leftAt: this.now() });
-    this.ports.signIn();
+    this.ports.signIn(method);
   }
 
   // --- Sending ------------------------------------------------------------------------------------

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE login_flows\n            SET email = $2, email_link_hash = $3, email_code_hash = $4, email_sent_at = now(),\n                expires_at = greatest(expires_at, $5)\n          WHERE flow_hash = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "03f4da0c9290fbb68955f7da9af95032f15f6a7eef62955171049dce9e3bafb6"
+}

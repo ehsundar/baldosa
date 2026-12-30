@@ -240,3 +240,31 @@ async fn a_device_learns_which_country_it_is_in(db: PgPool) {
         assert_eq!((status, &answer["country"]), (StatusCode::OK, &expected));
     }
 }
+
+/// ADR-0070: a deleted account leaves its devices to nobody, and only its own.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_deleted_account_lets_go_of_its_devices(db: PgPool) {
+    let w = World::new(db).await;
+    let (ana, ben) = (Uuid::now_v7(), Uuid::now_v7());
+    let (hers, his) = (mosaic("c49e7e1d9d98", 'a'), mosaic("c49e7e1d9d99", 'b'));
+    w.pair(ana, &hers).await;
+    w.pair(ben, &his).await;
+    let bus = mosaic::jobs::build(&w.state).await.unwrap();
+    let mut c = w.db.acquire().await.unwrap();
+    bus::Publisher::new("identity", w.state.config.limits.bus.clone())
+        .publish(
+            &mut c,
+            bus::Message::new("identity.user.erased", json!({ "user_id": ana }))
+                .key(ana.to_string()),
+        )
+        .await
+        .unwrap();
+    drop(c);
+    bus.drain().await.unwrap();
+    let owners: Vec<Uuid> =
+        sqlx::query_scalar("SELECT owner_id FROM devices WHERE owner_id IS NOT NULL")
+            .fetch_all(&w.db)
+            .await
+            .unwrap();
+    assert_eq!(owners, [ben]);
+}

@@ -78,7 +78,7 @@
       "type": "form"
     }
   ],
-  "bui": "1.7",
+  "bui": "1.8",
   "id": "island.editor",
   "presentation": "push",
   "route": "/dev/gallery/island.editor",

@@ -29,7 +29,7 @@ flowchart LR
 | Server | `todos/server` (crate `todos`) → the `baldosa` binary, `baldosa.service`, `127.0.0.1:8083` | BUI screens and actions, migrations at start-up, health `/healthz` |
 | Web app | `todos/web` → `/srv/www/todos` | `createApp({ appId: 'todos', nav: Inbox, Browse })`; a Vite static build |
 | Sign-in | the platform identity service ([Identity](../../identity/docs/identity.md)) | App id `todos`, path `/todos`; no service secret (Tasks never calls the internal API) |
-| Data | host PostgreSQL, schema `todos` of `baldosa` (ADR-0034) | `migrations/`; no users table: the caller comes from the gateway headers, `user_id` columns are platform ids, and the admin screens name people from a `people` cache kept by `todos.people` (`identity.user.*`; ADR-0037) |
+| Data | host PostgreSQL, schema `todos` of `baldosa` (ADR-0034) | `migrations/`; no users table: the caller comes from the gateway headers, `user_id` columns are platform ids, and the admin screens name people from a `people` cache kept by `todos.people` (`identity.user.*`; ADR-0037), which on `erased` deletes everything of theirs (ADR-0070) |
 
 ## 2. API
 

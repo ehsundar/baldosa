@@ -304,8 +304,9 @@ taken over can neither overwrite nor delete the newer claim.
   wallet hold (`hold_id` for the first payment, `wallet_holds` rows keyed `rent:{user}:{key}` /
   `renew:{user}:{key}`) or a store pass (`pass_uses`, same key namespace); `price_paid` sums the coins of the
   first payment and the renewals (0 for a rental bought with a tile pass).
-- **Reports.** `reports (listing_id, reporter_id, reason, status open|resolved, resolved_at, resolved_by)`;
-  one open report per member and listing (partial unique index). Hiding a listing resolves its open reports.
+- **Reports.** `reports (listing_id, reporter_id, kind, reason, status open|resolved, resolved_at, resolved_by)`;
+  one open report per member and listing (partial unique index); `reporter_id` is null for a visitor. Hiding a listing resolves its open reports, and
+  `listings.hidden_reason` keeps what the owner was told.
 - **Images and listings, structurally.** `listing_images.position ≥ 0`, an image appears at most once per
   listing, images must belong to the listing's owner (trigger), and deleting a user cascades to their listings
   and images. `images.upload_id` is null for generated (seed) images and references `uploads` otherwise

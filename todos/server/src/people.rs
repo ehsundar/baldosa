@@ -45,6 +45,26 @@ pub async fn remember(db: impl PgExecutor<'_>, c: &Caller) -> Result<(), sqlx::E
     Ok(())
 }
 
+/// Forgets an erased person: their tasks and everything around them go too.
+async fn forget(conn: &mut sqlx::PgConnection, user: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM projects WHERE user_id = $1", user)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!("DELETE FROM tasks WHERE user_id = $1", user)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!("DELETE FROM labels WHERE user_id = $1", user)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!("DELETE FROM favourite_filters WHERE user_id = $1", user)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!("DELETE FROM people WHERE id = $1", user)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// `identity.user.*` → `todos.people`.
 pub async fn on_identity(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     match kit::people::event(&msg.topic, &msg.payload).map_err(HandlerError::Fatal)? {
@@ -53,9 +73,7 @@ pub async fn on_identity(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             Ok(Outcome::Done(None))
         }
         Event::Erased { user_id } => {
-            sqlx::query!("DELETE FROM people WHERE id = $1", user_id)
-                .execute(ctx.tx())
-                .await?;
+            forget(ctx.tx(), user_id).await?;
             Ok(Outcome::Done(None))
         }
         Event::Ignored => Ok(Outcome::Skip("no profile in this event".into())),

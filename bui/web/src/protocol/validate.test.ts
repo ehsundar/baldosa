@@ -12,6 +12,7 @@ describe('client-side validation mirrors bui::validate', () => {
   it('checks required, lengths and pattern in the server order with its messages', () => {
     const rules = { required: true, min_len: 2, max_len: 5, pattern: '^[a-zñ]+$' };
     expect(checkText(rules, 'Title', '')).toBe('Title is required.');
+    expect(checkText(rules, 'What is it?', '')).toBe('Please answer this one.');
     expect(checkText(rules, 'Title', 'a')).toBe('Title must be at least 2 characters.');
     expect(checkText(rules, 'Title', 'abcdef')).toBe('Title must be 5 characters or fewer.');
     expect(checkText(rules, 'Title', 'AB')).toBe('Title is not in the expected format.');

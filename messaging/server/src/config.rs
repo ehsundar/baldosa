@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use bui_server::ratelimit::RateLimit;
 use figment::{
     Figment,
     providers::{Format, Toml},
@@ -38,6 +39,7 @@ pub struct Config {
     pub database: DatabaseConfig,
     pub identity: IdentityConfig,
     pub unsubscribe: UnsubscribeConfig,
+    pub contact: ContactConfig,
     #[serde(default)]
     pub apps: BTreeMap<String, AppConfig>,
     /// External channels by name (`email`): which connector sends them.
@@ -92,11 +94,36 @@ impl std::fmt::Display for Problem {
     }
 }
 
+/// `[contact]`: "Write to us" ([`crate::contact`]).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContactConfig {
+    /// Everyone with this role hears that somebody wrote.
+    pub alert_role: String,
+    /// The page an email's footer sends people to, under `public_origin`.
+    pub help_path: String,
+}
+
+/// `[limits.messaging.contact]`.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContactLimits {
+    pub chars: usize,
+    pub about_chars: usize,
+    pub device_chars: usize,
+    /// Messages of one person, and of one address nobody is signed in from.
+    pub people: RateLimit,
+    pub visitors: RateLimit,
+    pub keep_days: i64,
+    pub prune_secs: u64,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServerConfig {
     pub bind: String,
     pub internal_bind: String,
+    pub trust_cf_connecting_ip: bool,
 }
 
 #[derive(Clone, Deserialize)]
@@ -267,8 +294,10 @@ pub struct Limits {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessagingLimits {
+    pub contact: ContactLimits,
     pub recipients_per_request: usize,
     pub params_bytes: usize,
+    pub address_chars: usize,
     pub param_text_chars: usize,
     pub params_per_template: usize,
     pub non_transactional_per_person_per_day: i64,
@@ -285,6 +314,8 @@ pub struct MessagingLimits {
     pub webhook_tolerance_secs: u64,
     pub provider_events_days: i64,
     pub provider_events_prune_secs: u64,
+    /// Messages that went to an address instead of a person are deleted after this many days.
+    pub address_messages_days: i64,
     /// Campaigns: people requested per bus delivery (one page of the audience).
     pub campaign_batch_size: i64,
     /// Campaigns: most user ids pasted as an audience.
@@ -350,6 +381,15 @@ impl Config {
 
     pub fn production(&self) -> bool {
         self.environment == Environment::Production
+    }
+
+    /// Where an email's footer sends people who need something.
+    pub fn help_url(&self) -> String {
+        format!(
+            "{}{}",
+            self.public_origin.trim_end_matches('/'),
+            self.contact.help_path
+        )
     }
 
     /// The host of `public_origin` (`baldosa.app`): links there are our own.
@@ -504,6 +544,7 @@ impl Config {
             || m.webhook_body_bytes == 0
             || m.provider_events_days <= 0
             || m.provider_events_prune_secs == 0
+            || m.address_messages_days <= 0
             || m.campaign_batch_size <= 0
             || m.campaign_ids_max == 0
             || m.device.app_chars == 0
@@ -511,7 +552,7 @@ impl Config {
             || m.device.title_chars == 0
             || m.device.text_chars == 0
         {
-            return bad("limits.messaging: recipients_per_request, inbox_page_size, inbox_poll_secs, params_bytes, unsubscribe_token_days, outbox_link_secs, webhook_body_bytes, provider_events_days, provider_events_prune_secs, campaign_batch_size, campaign_ids_max and every device cap must be positive".into());
+            return bad("limits.messaging: recipients_per_request, inbox_page_size, inbox_poll_secs, params_bytes, unsubscribe_token_days, outbox_link_secs, webhook_body_bytes, provider_events_days, provider_events_prune_secs, address_messages_days, campaign_batch_size, campaign_ids_max and every device cap must be positive".into());
         }
         if let Some((name, _)) = self.channels.iter().find(|(_, c)| c.bulk_per_second == 0) {
             return bad(format!(

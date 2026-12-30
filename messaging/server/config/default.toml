@@ -20,6 +20,9 @@ public_origin = "https://baldosa.app"
 # (/internal/…), never routed by the gateway.
 bind = "127.0.0.1:8088"
 internal_bind = "127.0.0.1:8089"
+# Take a visitor's address from CF-Connecting-IP (production, behind the tunnel), for the limits of people who
+# are not signed in.
+trust_cf_connecting_ip = false
 
 [database]
 url = "postgres://messaging_dev:messaging_dev@localhost:55432/baldosa_dev"
@@ -40,6 +43,12 @@ service_secret = "dev-messaging-service-secret"
 # transactional emails are sent.
 secret = "dev-messaging-unsubscribe-secret"
 
+[contact]
+# "Write to us" (messaging/docs/messaging.md §8a): everyone with this role hears that somebody wrote.
+alert_role = "admin"
+# Where an email's footer sends people who need something: no address of ours receives email.
+help_path = "/tiles/pages/help"
+
 # Apps that may request messages: the bus app publishing `<app>.messaging.request` (ADR-0034).
 # `templates` are patterns of the message templates it may ask for (a template's own `senders` must
 # name the app too). An app not listed here has its requests refused (dead deliveries).
@@ -48,6 +57,10 @@ templates = ["tiles.*"]
 
 [apps.store]
 templates = ["store.*"]
+
+# Sign-in links (ADR-0069).
+[apps.identity]
+templates = ["identity.*"]
 
 # External channels (messaging/docs/messaging.md §5). `connector` names a [connectors.*] entry; empty: the
 # channel is off and its dispatches are skipped ("channel off"). Production refuses a `dev` connector
@@ -122,10 +135,12 @@ max_attempts         = 25
 [limits.messaging]
 # User ids in one message request (messaging.request on the bus).
 recipients_per_request = 100
+# Longest email address a request may name instead of a person.
+address_chars = 254
 # Serialised parameters of one message.
 params_bytes = 8192
 # Upper bound of a `text` parameter's max_len.
-param_text_chars = 500
+param_text_chars = 2000
 # Parameters one template may declare.
 params_per_template = 30
 # Non-transactional emails (service, invitation, marketing) to one person per rolling day; over it, the
@@ -148,6 +163,9 @@ webhook_tolerance_secs = 300
 # Provider events are kept this long, and pruned this often.
 provider_events_days = 90
 provider_events_prune_secs = 3600
+# A message that went to an address instead of a person (a sign-in link) is deleted after this many days, by
+# the same job. Its address and what it said are forgotten as soon as it is sent.
+address_messages_days = 30
 # Campaigns (§9): people requested per bus delivery, and most user ids pasted as an audience (they come
 # in one admin form, under limits.api.body_bytes; larger audiences are a role or everyone).
 campaign_batch_size = 500
@@ -159,6 +177,17 @@ max_delay_days = 60
 identity_timeout_secs = 10
 # One send through a connector.
 connector_timeout_secs = 30
+
+# "Write to us" (§8a): the longest message, the longest route and browser name kept with it; how many one
+# person, and one address nobody is signed in from, may send; how long they are kept, and pruned how often.
+[limits.messaging.contact]
+chars = 2000
+about_chars = 200
+device_chars = 300
+people = { requests = 10, per_secs = 86400 }
+visitors = { requests = 5, per_secs = 86400 }
+keep_days = 365
+prune_secs = 86400
 
 # A notification on a mosaic device (§5a), agreed with its firmware: the app id, the route a tap opens,
 # and the title and text, which are cut to fit.

@@ -1,0 +1,48 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(me::delete_screen(me::Losses\n{ tiles: 2, saved_pictures: true, coins: Some(30), }))"
+---
+{
+  "bui": "1.8",
+  "id": "me_delete",
+  "route": "/me/delete",
+  "title": "Delete your account?",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "body": [
+    {
+      "type": "text",
+      "text": "Two tiles come down now, and your saved pictures and 30 coins are gone for good.",
+      "style": "body",
+      "tone": "default"
+    },
+    {
+      "type": "text",
+      "text": "It is one account for everything on baldosa.app, so what you keep in Tasks goes too.",
+      "style": "body",
+      "tone": "secondary"
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Delete everything",
+      "style": "destructive",
+      "action": {
+        "type": "call",
+        "action_id": "account.delete"
+      }
+    },
+    {
+      "type": "button",
+      "label": "Keep my account",
+      "style": "secondary",
+      "action": {
+        "type": "dismiss"
+      }
+    }
+  ]
+}

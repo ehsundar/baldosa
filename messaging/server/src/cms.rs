@@ -174,6 +174,19 @@ pub async fn in_use<'e>(
     Ok(r.map(CopyRow::from))
 }
 
+/// Whether the CMS has ever sent copy for `template`, valid or not.
+pub async fn has_any<'e>(
+    db: impl sqlx::PgExecutor<'e>,
+    template: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM copies WHERE template = $1) AS "e!""#,
+        template
+    )
+    .fetch_one(db)
+    .await
+}
+
 /// The newest revisions of `template`, newest first (the admin).
 pub async fn revisions(
     db: &PgPool,

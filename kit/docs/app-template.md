@@ -139,7 +139,7 @@ of its own (it works on schema `bus` through the bus crate), so no `sqlx.toml` o
    which `platform/deploy.sh` checks by itself (another path: a line in its `app_health`).
 6. **People.** No users table ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)): read the caller with
    `bui_server::gateway::Caller::from_headers`; store
-   platform user ids as plain `uuid` columns. Only if the app shows other people's names, add the `people`
+   platform user ids as plain `uuid` columns, and subscribe to `identity.user.erased` (`kit::people::ERASED`) to forget them ([ADR-0070](../../docs/adr/0070-deleting-an-account.md)). Only if the app shows other people's names, add the `people`
    table documented in `kit::people`, subscribe `<app>.people` to `kit::people::TOPICS` with a handler that
    applies `kit::people::event`, and upsert the caller's row on writes. Facts only the app knows about a
    person go in a small table of its own keyed by the user id (Baldosa's `members`).

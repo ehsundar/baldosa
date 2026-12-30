@@ -143,13 +143,15 @@ pub struct Listing {
     pub accent_color: Option<String>,
     /// `visible` · `hidden`.
     pub moderation: String,
+    /// What the owner was told, while it is hidden.
+    pub hidden_reason: Option<String>,
     pub rev: i32,
 }
 
 pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Listing>, sqlx::Error> {
     sqlx::query_as!(
         Listing,
-        "SELECT id, owner_id, title, description, link_url, contact, accent_color, moderation, rev
+        "SELECT id, owner_id, title, description, link_url, contact, accent_color, moderation, hidden_reason, rev
          FROM listings WHERE id = $1",
         id
     )
@@ -161,7 +163,7 @@ pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Listing>, s
 pub async fn lock(conn: &mut sqlx::PgConnection, id: Uuid) -> Result<Option<Listing>, sqlx::Error> {
     sqlx::query_as!(
         Listing,
-        "SELECT id, owner_id, title, description, link_url, contact, accent_color, moderation, rev
+        "SELECT id, owner_id, title, description, link_url, contact, accent_color, moderation, hidden_reason, rev
          FROM listings WHERE id = $1 FOR UPDATE",
         id
     )
@@ -227,17 +229,31 @@ pub async fn set_moderation(
     db: impl PgExecutor<'_>,
     id: Uuid,
     visible: bool,
+    reason: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
     let value = if visible { "visible" } else { "hidden" };
     Ok(sqlx::query!(
-        "UPDATE listings SET moderation = $2, updated_at = now() WHERE id = $1 AND moderation <> $2",
+        "UPDATE listings SET moderation = $2, hidden_reason = $3, updated_at = now()
+          WHERE id = $1 AND moderation <> $2",
         id,
-        value
+        value,
+        reason.filter(|_| !visible)
     )
     .execute(db)
     .await?
     .rows_affected()
         == 1)
+}
+
+/// The listing's picture as the tile shows it, once it is processed.
+pub async fn picture(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT i.id FROM listing_images li JOIN images i ON i.id = li.image_id AND i.status = 'ready'
+          WHERE li.listing_id = $1 AND li.position = 0",
+        id
+    )
+    .fetch_optional(db)
+    .await
 }
 
 /// How many listings `owner` has (the `listings_per_user` cap counts drafts too).
@@ -324,4 +340,14 @@ pub async fn published_revs(
         .fetch_all(db)
         .await?;
     Ok(rows.into_iter().map(|r| (r.id, r.published_rev)).collect())
+}
+
+/// Every listing of a person, on the wall or not.
+pub async fn ids_of(conn: &mut sqlx::PgConnection, owner: Uuid) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT id FROM listings WHERE owner_id = $1 ORDER BY id",
+        owner
+    )
+    .fetch_all(conn)
+    .await
 }

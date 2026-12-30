@@ -86,6 +86,22 @@
 	}
 }
 
+# "Write to us" inside an app (ADR-0067, messaging/docs/messaging.md §8a): the app's /contact screen and its
+# action contact.send are answered by messaging, also for people who are not signed in. Import it before the
+# app's authed_api.
+#   import contact_screens <app path> <app id> <identity internal> <messaging upstream>
+(contact_screens) {
+	@contact_{args[1]} path {args[0]}/api/v1/ui/screens/contact {args[0]}/api/v1/ui/actions/contact.send
+	handle @contact_{args[1]} {
+		forward_auth {args[2]} {
+			uri /verify?app={args[1]}
+			copy_headers X-Auth-User-Id X-Auth-Session-Id X-Auth-Email X-Auth-Name X-Auth-Picture X-Auth-Permissions
+		}
+		uri replace {args[0]}/api/v1/ /v1/mounts/{args[1]}/ 1
+		reverse_proxy {args[3]}
+	}
+}
+
 # A person's own numbers inside an app (ADR-0064, stats/docs/stats.md §4): the app's screen routes under
 # /stats/ are answered by stats under /v1/mounts/<app>/…, with the same identity as the app's API. Import it
 # before the app's authed_api.
@@ -128,6 +144,20 @@
 	}
 	handle /messaging/u/* {
 		uri strip_prefix /messaging
+		reverse_proxy {args[0]}
+	}
+}
+
+# Links to a tile, for the programs that draw a preview of a link in a message (ADR-0071): they run no scripts, so
+# Baldosa answers them with a head of its own. Import it before the app's web build.
+#   import link_previews <tiles upstream>
+(link_previews) {
+	@link_previews {
+		path_regexp tile ^/tiles/(@[-0-9,z]+)/?$
+		header_regexp User-Agent (?i)(whatsapp|facebookexternalhit|facebot|twitterbot|slackbot|linkedinbot|telegrambot|discordbot|skypeuripreview|pinterestbot|pinterest/0|redditbot|mastodon|signal)
+	}
+	handle @link_previews {
+		rewrite * /v1/preview/{re.tile.1}
 		reverse_proxy {args[0]}
 	}
 }
