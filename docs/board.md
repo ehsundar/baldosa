@@ -4,11 +4,11 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-44**
+**Next number: B-45**
 
 ## Doing
 
-Nothing.
+- **B-44** · bui, tiles · the new app design, slice 1: tokens and shared components, no change to what people do
 
 ## Waiting on the owner
 
