@@ -6,6 +6,13 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## Stats — 2026-12-30 (v0.1.31)
+
+An app of its own counts what happens on the wall ([ADR-0064](adr/0064-stats-count-from-the-bus.md)): the web app sends its events in batches, each goes on the bus under
+the topic of its type, and stats' subscriptions add them up. The admin gets *How it's going* (tiles going up and coming down, people, who stays after the free month, how
+much of the wall is lit), and a person sees how often their own tile was opened and its link followed. No event says who. Tried in a browser with a visitor, an owner and
+an admin. Switched on after the release: its role on the server, then its configuration.
+
 ## The new look, slice 2: the wall and the first tile — 2026-12-30 (v0.1.30)
 
 A visitor finds a free tile, frames a picture, sees it on the wall and names it, and only then signs in; the picture waits on the device meanwhile
