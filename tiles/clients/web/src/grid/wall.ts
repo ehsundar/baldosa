@@ -150,6 +150,8 @@ export class Wall {
   private dimNow = 1;
   private spotTime: number | null = null;
   private draftKey: string | null = null;
+  /** The draft being decoded. It stays set when that fails, so that nothing tries in every frame. */
+  private draftLoading: string | null = null;
   private drafts = 0;
   /** A tile just bought, showing the draft until the bucket has its picture (`keepUp`). */
   private standIn: { readonly tile: Tile; readonly key: string } | null = null;
@@ -365,16 +367,31 @@ export class Wall {
       this.standIn = null;
       return;
     }
+    if (s.key === this.draftKey) this.keepDraft();
     const at = this.nearestRel(bounds, camera, s.tile);
     this.drawBestImage(s.key, lod, at.x, at.y);
   }
 
+  private get draftLevel(): number {
+    return Math.min(MAX_IMAGE_LEVEL, this.opts.config.limits.images.variant_sizes_px.length);
+  }
+
+  /** Other pictures may have taken its place on the GPU while it was not drawn: puts it back. */
+  private keepDraft(): void {
+    const key = this.draftKey;
+    if (!key || this.draftLoading === key) return;
+    if (!this.renderer.hasImage(this.draftLevel, imageKey(key, this.draftLevel)))
+      this.uploadDraft();
+  }
+
   private uploadDraft(): void {
     const key = this.draftKey;
-    const level = Math.min(MAX_IMAGE_LEVEL, this.opts.config.limits.images.variant_sizes_px.length);
+    const level = this.draftLevel;
     if (!key || !this.draftImage) return;
+    this.draftLoading = key;
     void this.draftImage().then(
       (bitmap) => {
+        if (this.draftLoading === key) this.draftLoading = null;
         if (this.disposed || key !== this.draftKey) bitmap.close();
         else this.renderer.queueUpload(level, imageKey(key, level), bitmap);
         this.requestFrame();
@@ -982,6 +999,7 @@ export class Wall {
     const { light: l, amount } = spot;
     const eased = 1 - (1 - amount) * (1 - amount);
     const draft = l.draft && this.draftKey ? imageLevels(this.draftKey, MAX_IMAGE_LEVEL) : null;
+    if (draft) this.keepDraft();
     const looks = this.looks(l.tile, lod);
     return {
       input: {

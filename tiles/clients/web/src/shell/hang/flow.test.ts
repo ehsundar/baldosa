@@ -15,6 +15,12 @@ const saved: ActionResult = {
   status: 'ok',
   then: { type: 'call', action_id: 'rental.choose_ad', params: { document_id: 'doc-1' } },
 };
+const price = {
+  status: 'ok',
+  then: { type: 'navigate', route: '/rent/3/-4/with/doc-1' },
+} satisfies ActionResult;
+/** Every answer to saving the ad comes from `post`; asking for the price always works. */
+const saves = () => post.mock.calls.filter(([action]) => action === 'content.document.create');
 const unfinished: Draft = {
   tile,
   title: 'Boat',
@@ -55,7 +61,9 @@ beforeEach(() => {
   drafts = memoryDrafts();
   user = null;
   states = [];
-  post = vi.fn<HangPorts['post']>(() => Promise.resolve(saved));
+  post = vi.fn<HangPorts['post']>((action) =>
+    Promise.resolve(action === 'rental.choose_ad' ? price : saved),
+  );
   run = vi.fn<HangPorts['run']>(() => Promise.resolve());
   signIn.mockClear();
 });
@@ -101,15 +109,15 @@ describe('hanging a picture', () => {
     await after.resume();
     expect(post).toHaveBeenCalledWith(
       'content.document.create',
-      expect.objectContaining({ images: ['image-1'], title: 'Boat', then_x: '3', then_y: '-4' }),
+      expect.objectContaining({ images: ['image-1'], title: 'Boat' }),
       'key-1',
     );
-    expect(run).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action_id: 'rental.choose_ad',
-        params: { document_id: 'doc-1', x: '3', y: '-4' },
-      }),
+    expect(post).toHaveBeenCalledWith(
+      'rental.choose_ad',
+      { document_id: 'doc-1', x: '3', y: '-4' },
+      expect.any(String),
     );
+    expect(run).toHaveBeenCalledWith(price.then);
     expect(after.current.step).toBeNull();
     // Until it is up the draft stays, so that nothing is lost.
     expect(await drafts.load()).toMatchObject({ documentId: 'doc-1', leftAt: null });
@@ -143,11 +151,10 @@ describe('hanging a picture', () => {
     await flow.restore();
     flow.carryOn();
     await flow.putUp('Boat');
-    expect(post).toHaveBeenCalledTimes(2);
-    expect(post.mock.calls.map((c) => c[2])).toEqual(['key-1', 'key-1']);
+    expect(saves().map((c) => c[2])).toEqual(['key-1', 'key-1']);
     flow.carryOn();
     await flow.putUp('Boat');
-    expect(post).toHaveBeenCalledTimes(2);
+    expect(saves()).toHaveLength(2);
   });
 
   it('asks to sign in again when the session is over, and shows a refusal', async () => {
@@ -209,11 +216,62 @@ describe('hanging a picture', () => {
     flow.carryOn();
     await flow.putUp('Boat');
     await flow.leave();
-    await flow.leave();
-    expect(signIn).toHaveBeenCalledOnce();
     await flow.cameBack();
+    expect(flow.current.draft?.leftAt).toBeNull();
+    // Stopped on the way: a second tap leaves again.
     await flow.leave();
-    expect(signIn).toHaveBeenCalledTimes(2);
+    await flow.leave();
+    expect(signIn).toHaveBeenCalledTimes(3);
+    flow.back();
+    expect(flow.current).toMatchObject({ step: { at: 'place' }, draft: { leftAt: null } });
+  });
+
+  it('keeps a signed-out person’s picture for them, out of sight', async () => {
+    await drafts.save({ ...unfinished, owner: 'ana' });
+    const flow = flowOf();
+    await flow.restore();
+    await flow.resume();
+    expect(flow.current.draft).toBeNull();
+    expect(states.every((s) => s.draft === null)).toBe(true);
+    user = 'ana';
+    await flow.resume();
+    expect(flow.current.draft).toMatchObject({ title: 'Boat' });
+  });
+
+  it('asks afresh after a refusal, and with the same key while the server is still saving', async () => {
+    user = 'ana';
+    await drafts.save(unfinished);
+    const flow = flowOf();
+    await flow.restore();
+    flow.carryOn();
+    const banner = { tone: 'danger', text: 'No.' } as const;
+    post.mockResolvedValueOnce({ status: 'error', code: 'request_in_progress', banner });
+    post.mockResolvedValueOnce({ status: 'error', code: 'limit', banner });
+    await flow.putUp('Boat');
+    expect(flow.current.step).toMatchObject({ at: 'sending', error: 'No.' });
+    await flow.send();
+    const keys = saves().map((c) => c[2]);
+    expect(keys.slice(0, 2)).toEqual(['key-1', 'key-1']);
+    expect(keys[2]).not.toBe('key-1');
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('opens nothing when it was closed while the price was on its way', async () => {
+    user = 'ana';
+    await drafts.save({ ...unfinished, documentId: 'doc-1' });
+    const flow = flowOf();
+    await flow.restore();
+    flow.carryOn();
+    let answer: (r: ActionResult) => void = () => undefined;
+    post.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const sent = flow.putUp('Boat');
+    await vi.waitFor(() => {
+      expect(post).toHaveBeenCalledOnce();
+    });
+    flow.close();
+    answer(price);
+    await sent;
+    expect(run).not.toHaveBeenCalled();
   });
 
   describe('sending the picture itself', () => {
@@ -264,7 +322,7 @@ describe('hanging a picture', () => {
       m.puts[0]?.done();
       await Promise.all([first, second]);
       expect(m.puts).toHaveLength(1);
-      expect(post).toHaveBeenCalledOnce();
+      expect(saves()).toHaveLength(1);
       expect(run).toHaveBeenCalledOnce();
       expect(await drafts.load()).toMatchObject({ owner: 'ana', documentId: 'doc-1' });
     });
@@ -283,7 +341,7 @@ describe('hanging a picture', () => {
       expect(m.puts[0]?.signal.aborted).toBe(true);
       m.puts[1]?.done();
       await Promise.all([first, again]);
-      expect(post).toHaveBeenCalledOnce();
+      expect(saves()).toHaveLength(1);
       expect(run).toHaveBeenCalledOnce();
     });
 
@@ -308,6 +366,23 @@ describe('hanging a picture', () => {
       expect(await drafts.load()).toMatchObject({ title: 'Another', documentId: null });
       await flow.forget();
       expect(await drafts.load()).toBeNull();
+    });
+
+    it('sends the picture again when the server has deleted it meanwhile', async () => {
+      const m = media();
+      user = 'ana';
+      await drafts.save(unfinished);
+      const flow = flowOf({ media: m.deps });
+      await flow.restore();
+      flow.carryOn();
+      post.mockResolvedValueOnce({ status: 'invalid', field_errors: { images: 'Choose one.' } });
+      const sent = flow.putUp('Boat');
+      await vi.waitFor(() => {
+        expect(m.puts).toHaveLength(1);
+      });
+      m.puts[0]?.done();
+      await sent;
+      expect(run).toHaveBeenCalledOnce();
     });
 
     it('asks to sign in when the session ended before the upload', async () => {

@@ -122,6 +122,8 @@ export class HangFlow {
   /** Counts sends, so that only the newest one goes on. */
   private sends = 0;
   private job: ImageJob | null = null;
+  /** Somebody's draft while nobody is signed in: not for whoever looks at the wall now. */
+  private held: Draft | null = null;
 
   constructor(private readonly ports: HangPorts) {}
 
@@ -151,19 +153,26 @@ export class HangFlow {
   async restore(): Promise<void> {
     const draft = await this.ports.drafts.load();
     if (!draft || this.state.draft) return;
-    this.set({ draft });
+    if (draft.owner !== null && draft.owner !== this.ports.user()) this.held = draft;
+    else this.set({ draft });
   }
 
   /** Who is signed in is known, or has changed: they may be back from signing in, or be somebody else. */
   async resume(): Promise<void> {
-    const draft = this.state.draft;
+    const draft = this.state.draft ?? this.held;
     if (!draft) return;
     const user = this.ports.user();
-    if (user !== null && draft.owner !== null && draft.owner !== user) {
-      // Somebody else's picture is none of theirs.
+    if (draft.owner !== null && draft.owner !== user) {
+      // Somebody else's picture is none of theirs. Signed out it may still be the same person: it waits for them.
       this.close();
-      await this.forget();
+      this.held = draft;
+      if (user === null) this.set({ draft: null });
+      else await this.forget();
       return;
+    }
+    if (this.held) {
+      this.held = null;
+      this.set({ draft });
     }
     if (draft.leftAt === null || this.state.step) return;
     const soon = this.now() - draft.leftAt < BACK_WITHIN_MS;
@@ -175,6 +184,10 @@ export class HangFlow {
 
   /** The browser brought this very page back (its Back button): they are not leaving any more. */
   async cameBack(): Promise<void> {
+    await this.stay();
+  }
+
+  private async stay(): Promise<void> {
     const draft = this.state.draft;
     if (draft && draft.leftAt !== null) await this.keep({ ...draft, leftAt: null });
   }
@@ -205,6 +218,7 @@ export class HangFlow {
 
   close(): void {
     this.stopSending();
+    void this.stay();
     this.release();
     if (this.state.step) this.set({ step: null, tile: null });
   }
@@ -231,6 +245,7 @@ export class HangFlow {
         break;
       case 'sign_in':
         this.set({ step: { at: 'place', error: null } });
+        void this.stay();
         break;
       default:
         this.close();
@@ -356,7 +371,8 @@ export class HangFlow {
 
   /** It is on the wall, or they do not want it any more. */
   async forget(): Promise<void> {
-    if (!this.state.draft) return;
+    if (!this.state.draft && !this.held) return;
+    this.held = null;
     this.set({ draft: null });
     await this.ports.drafts.clear();
   }
@@ -374,7 +390,7 @@ export class HangFlow {
     const saved = name === draft.title ? {} : { title: name, documentId: null, key: randomId() };
     // The next step at once, so that a second tap finds nothing left to do.
     const user = this.ports.user();
-    const kept = this.keep({ ...draft, ...saved });
+    const kept = this.keep({ ...draft, ...saved, leftAt: null });
     if (user === null) this.set({ step: { at: 'sign_in' } });
     else await this.send();
     await kept;
@@ -387,9 +403,10 @@ export class HangFlow {
       await this.keep({ ...draft, title, documentId: null, key: randomId() });
   }
 
+  /** To the sign-in page; again when they stopped it on the way and tap once more. */
   async leave(): Promise<void> {
     const draft = this.state.draft;
-    if (draft?.leftAt !== null) return;
+    if (!draft) return;
     await this.keep({ ...draft, leftAt: this.now() });
     this.ports.signIn();
   }
@@ -406,7 +423,13 @@ export class HangFlow {
     for (let tried = 0; ; tried++) {
       try {
         await this.save(over);
-        break;
+        if (over() || !this.current.draft?.documentId) return;
+        const next = await this.price(this.current.draft);
+        // Closed while the server was answering: nothing opens over the wall any more.
+        if (over()) return;
+        await this.ports.run(next);
+        if (!over()) this.close();
+        return;
       } catch (err) {
         if (over()) return;
         if (err instanceof HttpError && err.status === 401) {
@@ -423,15 +446,18 @@ export class HangFlow {
         if (over()) return;
       }
     }
-    const { draft } = this.current;
-    if (over() || !draft?.documentId) return;
+  }
+
+  /** Where the server shows what the tile costs. */
+  private async price(draft: Draft): Promise<Action> {
     const { x, y } = draft.tile;
-    await this.ports.run({
-      type: 'call',
-      action_id: 'rental.choose_ad',
-      params: { document_id: draft.documentId, x: String(x), y: String(y) },
-    });
-    if (!over()) this.close();
+    const result = await this.ports.post(
+      'rental.choose_ad',
+      { document_id: draft.documentId ?? '', x: String(x), y: String(y) },
+      randomId(),
+    );
+    if (result.status === 'ok' && result.then) return result.then;
+    throw refused(result);
   }
 
   /** The upload and the ad made of it, each kept as soon as it is there. */
@@ -439,7 +465,7 @@ export class HangFlow {
     if (this.state.draft?.imageId === null) await this.upload(this.state.draft, over);
     const draft = this.state.draft;
     if (over() || !draft?.imageId || draft.documentId !== null) return;
-    const { x, y } = draft.tile;
+    // Nothing here depends on the tile, which may change between two tries with one key.
     const result = await this.ports.post(
       'content.document.create',
       {
@@ -447,14 +473,12 @@ export class HangFlow {
         images: [draft.imageId],
         title: draft.title,
         then: 'rental.choose_ad',
-        then_x: String(x),
-        then_y: String(y),
       },
       draft.key,
     );
     if (result.status !== 'ok') {
-      const text = 'banner' in result ? result.banner?.text : undefined;
-      throw new Failed(text ?? 'Something went wrong.', false);
+      if (!stillSaving(result)) await this.askAfresh(draft, result);
+      throw refused(result);
     }
     const next = result.then;
     const id = next?.type === 'call' ? next.params?.document_id : undefined;
@@ -462,6 +486,14 @@ export class HangFlow {
     // They may have moved on to another picture or name meanwhile: this ad is not of that one.
     const now = this.state.draft;
     if (now?.key === draft.key) await this.keep({ ...now, documentId: id });
+  }
+
+  /** The server repeats its answer to a key, so after a refusal the next try needs another one. */
+  private async askAfresh(asked: Draft, result: ActionResult): Promise<void> {
+    const now = this.state.draft;
+    if (now?.key !== asked.key) return;
+    const gone = pictureGone(result);
+    await this.keep({ ...now, key: randomId(), imageId: gone ? null : now.imageId });
   }
 
   private async upload(draft: Draft, over: () => boolean): Promise<void> {
@@ -500,6 +532,21 @@ class Failed extends Error {
   ) {
     super(message);
   }
+}
+
+/** An earlier try with the same key is not finished: its answer comes with the next one. */
+function stillSaving(result: ActionResult): boolean {
+  return result.status === 'error' && result.code === 'request_in_progress';
+}
+
+/** A picture that was sent long ago and never used is deleted; it is sent again. */
+function pictureGone(result: ActionResult): boolean {
+  return result.status === 'invalid' && 'images' in result.field_errors;
+}
+
+function refused(result: ActionResult): Failed {
+  const text = 'banner' in result ? result.banner?.text : undefined;
+  return new Failed(text ?? 'Something went wrong.', stillSaving(result) || pictureGone(result));
 }
 
 async function sideOf(picture: Blob): Promise<number> {
