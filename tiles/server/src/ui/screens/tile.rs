@@ -10,7 +10,7 @@
 //! | Visitor | "Your picture here", footer: "Add your picture" (`sign_in`, then the new-ad form) | nothing |
 //! | Member who never had a tile | the same button: to the new-ad form when their coins pay for it, else to `/rent/{x}/{y}` ([`Newcomer`]) | nothing |
 //! | Member | footer: "Put your picture here" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
-//! | Owner | — | body: how often it was opened (stats, embedded); toolbar: Edit → the CMS's `/content/documents/{id}/edit`; footer: Extend → `/rent/{x}/{y}` |
+//! | Owner | — | the screen `own_tile`, whose body stands in place of the sheet's: the days left as squares, how often it was opened (stats, embedded); footer: "Keep it up longer" → `/rent/{x}/{y}`, Edit → the CMS's `/content/documents/{id}/edit`, "Take down" (`rental.take_down`, confirmed) |
 //! | Admin | as member | toolbar: Hide (`admin.listing.hide`, confirmed), plus the owner items on own tiles |
 //!
 //! A tile can be paid for and still show nothing: no ad yet, a hidden one, or its grace window. Its
@@ -25,11 +25,12 @@ use bui::{
 use futures::future::BoxFuture;
 use tiles_core::{
     grid::format_deep_link,
+    passes::day_count,
     rentals::{self as rules, Blocking},
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::short_date;
+use super::long_day;
 use crate::{
     auth::SessionUser,
     config::Config,
@@ -57,18 +58,24 @@ pub fn build_actions<'a>(
             None => return Err(ApiError::NotFound),
         };
         let occupant = tiles::occupant(&ctx.state.db, x, y).await?;
-        if occupant.is_none() {
-            let now = crate::rentals::truncate(OffsetDateTime::now_utc());
-            if let Some(r) = rentals::blocking(&ctx.state.db, x, y, now).await? {
-                let viewer = ctx.viewer.as_ref().map(|v| v.user_id);
-                return Ok(held_screen(
-                    &r,
-                    viewer,
-                    now,
-                    ctx.config().pricing.grace_days,
-                ));
-            }
+        let now = crate::rentals::truncate(OffsetDateTime::now_utc());
+        if occupant.is_none()
+            && let Some(r) = rentals::blocking(&ctx.state.db, x, y, now).await?
+        {
+            let viewer = ctx.viewer.as_ref().map(|v| v.user_id);
+            return Ok(held_screen(
+                &r,
+                viewer,
+                now,
+                ctx.config().pricing.grace_days,
+            ));
         }
+        let own = match (&occupant, &ctx.viewer) {
+            (Some(o), Some(v)) if o.owner_id == v.user_id => {
+                rentals::blocking(&ctx.state.db, x, y, now).await?
+            }
+            _ => None,
+        };
         let config = ctx.config();
         let newcomer = match &ctx.viewer {
             Some(v) if occupant.is_none() => newcomer(ctx, v.user_id).await?,
@@ -81,6 +88,7 @@ pub fn build_actions<'a>(
             ctx.viewer.as_ref(),
             newcomer,
             super::first_tile::free_days(config),
+            own.as_ref().map(|r| (r, now)),
         ))
     })
 }
@@ -106,25 +114,30 @@ pub fn held_screen(
     if viewer != Some(r.renter_id) {
         return screen.body(ui![super::rent::not_yours(&availability, now, grace_days)]);
     }
-    let extend = button("Extend", Action::navigate(format!("/rent/{}/{}", r.x, r.y)));
+    let to_keep = Action::navigate(format!("/rent/{}/{}", r.x, r.y));
+    let keep = |label: &str| button(label, to_keep.clone()).icon(Icon::Clock);
     let (message, footer) = if r.end <= now {
         (
             format!(
-                "It has reset. Extend it by {} to keep it.",
-                short_date(r.blocked_until)
+                "Off the wall. The tile is yours until {}.",
+                long_day(r.blocked_until)
             ),
-            ui![extend.primary()],
+            ui![keep("Light it again").primary()],
         )
     } else if r.listing_id.is_none() {
         let pick = Action::navigate(super::rent::ad_picker_route(r.id));
         (
-            "It shows nothing yet. Choose an ad for it.".to_owned(),
-            ui![button("Choose an ad", pick).primary(), extend],
+            "It shows nothing yet. Choose a picture for it.".to_owned(),
+            ui![
+                button("Choose a picture", pick).primary(),
+                keep("Keep it longer"),
+                take_down(r, now)
+            ],
         )
     } else {
         (
-            "Its ad is not on the wall right now.".to_owned(),
-            ui![extend.primary()],
+            "Its picture is not on the wall right now.".to_owned(),
+            ui![keep("Keep it up longer").primary(), take_down(r, now)],
         )
     };
     screen
@@ -132,6 +145,60 @@ pub fn held_screen(
             .icon(Icon::Grid)
             .message(message)])
         .footer(footer)
+}
+
+/// "Take down", which says what it costs before it does it.
+fn take_down(r: &Rental, now: OffsetDateTime) -> Button {
+    let left = rules::days_left(r.end.unix_timestamp(), now.unix_timestamp());
+    let picture = match r.listing_id {
+        Some(_) => "Your picture goes to Saved pictures and the tile becomes free.",
+        None => "The tile becomes free.",
+    };
+    let days = match left {
+        1 => "The day left is not returned as coins.".to_owned(),
+        n => format!("The {n} days left are not returned as coins."),
+    };
+    button(
+        "Take down",
+        Action::call("rental.take_down").param(super::rent::RENTAL_ID, r.id.to_string()),
+    )
+    .confirm(
+        confirm("Take it down?", "Take it down", "Leave it up")
+            .message(format!("{picture} {days}"))
+            .destructive(),
+    )
+}
+
+/// What the owner sees of their own tile, in place of what everybody sees.
+fn own_tile(s: Screen, listing: uuid::Uuid, r: &Rental, now: OffsetDateTime) -> Screen {
+    let left = rules::days_left(r.end.unix_timestamp(), now.unix_timestamp());
+    let words = format!("{} left", day_count(left));
+    let until = format!("until {}", long_day(r.end));
+    s.body(ui![
+        row(words.clone()).trailing_text(until),
+        squares(words, left, super::rent::squares_for(left)),
+        // Stats' numbers of this tile (stats/docs/stats.md §4), for nobody else
+        embed(
+            format!("/stats/tiles/{listing}"),
+            caption("How often it was opened can't be shown right now."),
+        ),
+    ])
+    .footer(ui![
+        button(
+            "Keep it up longer",
+            Action::navigate(format!("/rent/{}/{}", r.x, r.y))
+        )
+        .icon(Icon::Clock)
+        .primary(),
+        hstack(ui![
+            button(
+                "Edit",
+                Action::navigate(format!("/content/documents/{listing}/edit"))
+            )
+            .icon(Icon::Edit),
+            take_down(r, now),
+        ]),
+    ])
 }
 
 /// Someone signed in who never had a tile, by where the free tile's button takes them.
@@ -187,7 +254,7 @@ fn free_here(days: Option<u32>) -> EmptyState {
 }
 
 /// The viewer-specific part of the sheet for canonical tile `(x, y)` (pure: snapshot-tested). `first_days`:
-/// how long the welcome coins pay for one, if they do.
+/// how long the welcome coins pay for one, if they do. `own`: the viewer's rental of it, and now.
 pub fn actions_screen(
     x: i32,
     y: i32,
@@ -195,10 +262,15 @@ pub fn actions_screen(
     viewer: Option<&SessionUser>,
     newcomer: Option<Newcomer>,
     first_days: Option<u32>,
+    own: Option<(&Rental, OffsetDateTime)>,
 ) -> Screen {
     let rent = format!("/rent/{x}/{y}");
-    let screen = Screen::sheet("tile_actions", format!("/tile/{x}/{y}/actions"))
-        .refresh_on([Key::tile(x, y)]);
+    let id = if own.is_some() {
+        OWN_TILE
+    } else {
+        "tile_actions"
+    };
+    let screen = Screen::sheet(id, format!("/tile/{x}/{y}/actions")).refresh_on([Key::tile(x, y)]);
     let Some(o) = occupant else {
         // Someone new goes straight to their picture; the coins come after it (`first_tile`).
         let add = Action::navigate(super::first_tile::new_ad_route(x, y));
@@ -228,20 +300,7 @@ pub fn actions_screen(
         return screen;
     };
     let mut toolbar = Vec::new();
-    let mut footer = Vec::new();
-    let mut body = Vec::new();
     let owner = o.owner_id == user.user_id;
-    if owner {
-        toolbar.push(
-            icon_button(
-                Icon::Edit,
-                "Edit ad",
-                Action::navigate(format!("/content/documents/{}/edit", o.listing_id)),
-            )
-            .into(),
-        );
-        footer.push(button("Extend", Action::navigate(rent)).primary().into());
-    }
     if user.is_admin() {
         toolbar.push(
             icon_button(
@@ -266,18 +325,15 @@ pub fn actions_screen(
             .into(),
         );
     }
-    if owner {
-        // Stats' numbers of this tile (stats/docs/stats.md §4), for nobody else
-        body.push(
-            embed(
-                format!("/stats/tiles/{}", o.listing_id),
-                caption("How often it was opened can't be shown right now."),
-            )
-            .into(),
-        );
+    let screen = screen.toolbar(toolbar);
+    match own {
+        Some((r, now)) => own_tile(screen, o.listing_id, r, now),
+        None => screen,
     }
-    screen.body(body).toolbar(toolbar).footer(footer)
 }
+
+/// The id of the part whose body stands in place of the sheet's (the web app's `mergePart`).
+pub const OWN_TILE: &str = "own_tile";
 
 /// Where the public sheet points: the CDN for pictures, the web app for share links.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -372,7 +428,7 @@ pub fn public_sheet(tile: &PublicTile, urls: &SheetUrls) -> Screen {
     if let Some(until) = tile.rented_until {
         body.push(
             key_value([(
-                "Resets on".to_owned(),
+                "Up until".to_owned(),
                 DisplayValue::datetime(rfc3339(until), DateStyle::Date),
             )])
             .into(),

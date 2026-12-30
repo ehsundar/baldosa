@@ -77,6 +77,7 @@ async fn created(ctx: &mut Ctx, d: &Delivered) -> HandlerResult {
     let req = MessageRequest {
         template: INVITATION.into(),
         to: vec![c.user_id],
+        to_role: None,
         params,
         correlation_id: None,
         send_at: None,

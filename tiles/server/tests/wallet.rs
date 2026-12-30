@@ -449,7 +449,7 @@ async fn too_few_coins_in_the_wallet_is_a_friendly_field_error(pool: PgPool) {
         r.body["field_errors"]["days"]
             .as_str()
             .unwrap()
-            .contains("your balance is 50"),
+            .contains("You have 50."),
         "{}",
         r.body
     );
@@ -471,23 +471,16 @@ async fn too_few_coins_in_the_wallet_is_a_friendly_field_error(pool: PgPool) {
 
 // --- grants, vouchers and the wallet screen ------------------------------------------------------
 
-/// The balance on the buy screen, as `email` sees it.
+/// The balance on the screen of a free tile, as `email` sees it ("You have 30 coins.").
 async fn buy_screen_balance(app: &Router, email: &str) -> i64 {
     let (status, body) = screen(app, "/rent/0/0", email, MEMBER_PERMISSIONS).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    find_coins(&body).unwrap_or_else(|| panic!("no balance in {body}"))
-}
-
-/// The first coin amount in a screen document.
-fn find_coins(v: &Value) -> Option<i64> {
-    match v {
-        Value::Object(o) if o.get("type").and_then(Value::as_str) == Some("coins") => {
-            o.get("value").and_then(Value::as_i64)
-        }
-        Value::Object(o) => o.values().find_map(find_coins),
-        Value::Array(a) => a.iter().find_map(find_coins),
-        _ => None,
-    }
+    let text = body["body"][0]["text"].as_str().unwrap_or_default();
+    text.trim_start_matches("You have ")
+        .split(' ')
+        .next()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("no balance in {body}"))
 }
 
 async fn welcoming(pool: &PgPool) -> (FakeWallet, Config, bus::Bus, Router) {
@@ -799,7 +792,10 @@ async fn the_rent_screen_works_while_the_wallet_is_down(pool: PgPool) {
     fake.set_down(true);
     let (status, body) = screen(&app, "/rent/1/1", "ana@example.com", MEMBER_PERMISSIONS).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body.to_string().contains("Unavailable right now"), "{body}");
+    assert!(
+        body.to_string().contains("Choose what to show here."),
+        "{body}"
+    );
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -818,7 +814,10 @@ async fn a_misconfigured_wallet_fails_only_where_it_is_used(pool: PgPool) {
 
     let (status, body) = screen(&app, "/rent/1/1", "ana@example.com", MEMBER_PERMISSIONS).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body.to_string().contains("Unavailable right now"), "{body}");
+    assert!(
+        body.to_string().contains("Choose what to show here."),
+        "{body}"
+    );
 
     let r = action(
         &app,

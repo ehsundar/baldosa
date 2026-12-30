@@ -5,8 +5,9 @@
 //! 1. `/rent/{x}/{y}`: what they get, and "Add your picture" (the CMS's new-ad form, or an ad they
 //!    already made). The form's `then` is `rental.choose_ad`.
 //! 2. `/rent/{x}/{y}/with/{listing_id}`: what it costs, as days of light, and one button. It submits
-//!    `rental.create`, like every other purchase. With `?from_x=…&from_y=…` they were moved here, because
-//!    the tile they had chosen was taken meanwhile.
+//!    `rental.create`, like every other purchase. With `?from_x=…&from_y=…&days=…` they were moved here,
+//!    because the tile they had chosen was taken meanwhile. Fewer coins than a month buy fewer days, and
+//!    none lead to more coins. Whoever has had a tile before chooses the length here.
 //! 3. `/up/{x}/{y}`: it is on the wall. The app rings the tile and turns the lights back up.
 //!
 //! The web app comes in at step 2: it does step 1 on the device, before anyone signs in (ADR-0063).
@@ -18,7 +19,7 @@ use uuid::Uuid;
 
 use tiles_core::{passes::day_count, pricing::rental_price, rentals as rules};
 
-use super::{long_day, my_tiles::my_tiles_key, rent, week_day};
+use super::{long_day, my_tiles::my_tiles_key, rent};
 use crate::{
     config::Config,
     error::ApiError,
@@ -41,6 +42,8 @@ pub struct FirstTile {
     /// Their ads, newest first: from an attempt they did not finish.
     pub ads: Vec<OwnListing>,
     pub now: OffsetDateTime,
+    /// They never had a tile.
+    pub first: bool,
 }
 
 /// `/rent/{x}/{y}/with/{listing_id}`.
@@ -67,24 +70,6 @@ pub(super) fn price(config: &Config) -> i64 {
     rental_price(config.pricing.first_tile_days, config.pricing.coins_per_day).unwrap_or_default()
 }
 
-/// "You have 0 coins; …", when they cannot pay for it.
-fn too_few(config: &Config, v: &FirstTile) -> Option<Component> {
-    let price = price(config);
-    let balance = v.balance.filter(|b| *b < price)?;
-    Some(
-        banner(
-            Tone::Warning,
-            format!(
-                "You have {}; your first tile costs {}.",
-                rent::coin_count(balance),
-                rent::coin_count(price)
-            ),
-        )
-        .button(button("Open wallet", Action::navigate("/wallet")).icon(Icon::Wallet))
-        .into(),
-    )
-}
-
 fn base(v: &FirstTile, route: String) -> Screen {
     Screen::push("first_tile", route).refresh_on([
         Key::tile(v.x, v.y),
@@ -101,19 +86,16 @@ pub fn start(config: &Config, v: &FirstTile) -> Screen {
             .style(TextStyle::Title)
             .into(),
     ];
-    match (too_few(config, v), v.balance) {
-        (Some(warning), _) => body.push(warning),
-        (None, Some(balance)) => body.push(
-            text(format!(
+    body.push(
+        text(match v.balance {
+            Some(balance) => format!(
                 "It costs {}. You have {balance}.",
                 rent::coin_count(price(config))
-            ))
-            .into(),
-        ),
-        (None, None) => {
-            body.push(text(format!("It costs {}.", rent::coin_count(price(config)))).into())
-        }
-    }
+            ),
+            None => format!("It costs {}.", rent::coin_count(price(config))),
+        })
+        .into(),
+    );
     let s = base(v, format!("/rent/{}/{}", v.x, v.y)).title(format!("Tile {}, {}", v.x, v.y));
     let add = Action::navigate(choose("new", v.x, v.y));
     match v.ads.iter().find(|a| a.moderation != "hidden") {
@@ -155,23 +137,44 @@ fn moved(v: &FirstTile, from: (i32, i32)) -> &'static str {
 }
 
 /// Step 2, with `ad` (one of `v.ads`): what it costs, as light. The picture itself is on the wall behind it.
-/// `from`: the tile that was taken while they were deciding.
+/// `from`: the tile that was taken while they were deciding, and `chosen` the days they wanted there.
 pub fn confirm(
     config: &Config,
     v: &FirstTile,
     ad: &OwnListing,
     name: &str,
     from: Option<(i32, i32)>,
+    chosen: Option<u32>,
 ) -> Screen {
-    let days = config.pricing.first_tile_days;
-    let price = price(config);
-    let coins = rent::coin_count(price);
-    let free = free_days(config).is_some() && v.balance.is_none_or(|b| b >= price);
-    let title = match (from, free) {
-        (Some(_), _) => "Someone was faster".to_owned(),
-        (None, true) if days == 30 => "Your first month\u{2019}s on us".to_owned(),
-        (None, true) => format!("Your first {} are on us", day_count(days)),
-        (None, false) => "Light your tile".to_owned(),
+    let s = Screen::sheet("first_tile", confirm_route(v.x, v.y, ad.id)).refresh_on([
+        Key::tile(v.x, v.y),
+        Key::wallet(),
+        my_tiles_key(),
+    ]);
+    let month = if v.first {
+        config.pricing.first_tile_days
+    } else {
+        rent::usual_most(config)
+    };
+    let affordable = rent::affordable(config, v.balance);
+    if affordable == 0 {
+        return rent::out_of_coins(s, "Your picture is saved. Here\u{2019}s how to light it.");
+    }
+    let days = chosen
+        .unwrap_or(month)
+        .clamp(1, month.max(1))
+        .min(affordable);
+    let coins =
+        rent::coin_count(rental_price(days, config.pricing.coins_per_day).unwrap_or_default());
+    let short = affordable < month;
+    let free = v.first && !short && free_days(config).is_some();
+    let title = match (from, short, free) {
+        (Some(_), _, _) => "Someone was faster".to_owned(),
+        (None, true, _) if month == 30 => "Not quite a month".to_owned(),
+        (None, true, _) => format!("Not quite {}", day_count(month)),
+        (None, _, true) if days == 30 => "Your first month\u{2019}s on us".to_owned(),
+        (None, _, true) => format!("Your first {} are on us", day_count(days)),
+        (None, _, false) => "Light your tile".to_owned(),
     };
     let day = match config.pricing.coins_per_day {
         1 => "One coin lights your tile for one day.".to_owned(),
@@ -182,63 +185,88 @@ pub fn confirm(
             "That tile has just gone, so we moved you {}. No coins were used.",
             moved(v, from)
         ),
+        None if short => format!(
+            "You have {}, so this tile can shine for {}. Add more days whenever you like.",
+            rent::coin_count(v.balance.unwrap_or_default()),
+            day_count(days)
+        ),
         None if free => match name.split_whitespace().next() {
             Some(first) => format!("Here are {coins}, {first}. {day}"),
             None => format!("Here are {coins}. {day}"),
         },
         None => day,
     };
+    let comes_down = |d: u32| {
+        rules::new_period(v.now.unix_timestamp(), d)
+            .ok()
+            .map(|(_, end)| rent::at(end))
+    };
     let mut body = ui![
         text(title).style(TextStyle::Title),
         text(message).tone(TextTone::Secondary),
     ];
-    let short = too_few(config, v);
-    let can_pay = short.is_none();
-    body.extend(short);
+    let mut fields = ui![
+        hidden(rent::X, v.x),
+        hidden(rent::Y, v.y),
+        hidden(rent::LISTING_ID, ad.id.to_string()),
+    ];
+    // A length to choose, but only when there is a choice and nothing went wrong on the way.
+    if !v.first && !short && from.is_none() {
+        let shows = |d: u32| -> Vec<Component> {
+            let lit = squares(
+                format!("{} of light", day_count(d)),
+                0,
+                rent::squares_for(month),
+            )
+            .added(d);
+            let price = rental_price(d, config.pricing.coins_per_day).unwrap_or_default();
+            let mut shown = ui![lit];
+            shown.extend(rent::outcome(config, d, v.balance, comes_down(d)));
+            shown.push(
+                button(
+                    format!("Light it for {}", rent::coin_count(price)),
+                    Action::submit("rental.create"),
+                )
+                .primary()
+                .into(),
+            );
+            shown
+        };
+        let offered = rent::lengths(config, v.balance, month);
+        fields.push(rent::length_choice(config, &offered, v.balance, &shows).into());
+        body.push(
+            form(FORM, fields)
+                .on_submit(Action::submit("rental.create"))
+                .into(),
+        );
+        return s.body(body);
+    }
     if from.is_none() {
-        body.push(squares(format!("{days} of {days} days, all lit"), days, days).into());
-        let mut facts = Vec::new();
-        if let Ok((_, end)) = rules::new_period(v.now.unix_timestamp(), days) {
-            facts.push((
-                "Comes down".to_owned(),
-                DisplayValue::text(week_day(rent::at(end))),
-            ));
-        }
-        if let Some(left) = v.balance.map(|b| b - price).filter(|b| *b >= 0) {
-            facts.push((
-                "Coins left after".to_owned(),
-                DisplayValue::text(left.to_string()),
-            ));
-        }
-        if !facts.is_empty() {
-            body.push(key_value(facts).into());
-        }
+        let lit = match days {
+            d if d == month => format!("{d} of {d} days, all lit"),
+            d => format!("{d} of {} days", month),
+        };
+        body.push(squares(lit, days, month).into());
+        // With too few coins none are left; the words above have said so.
+        let balance = v.balance.filter(|_| !short);
+        body.extend(rent::outcome(config, days, balance, comes_down(days)));
     }
+    fields.push(hidden(rent::DAYS, days.to_string()).into());
     body.push(
-        form(
-            FORM,
-            ui![
-                hidden(rent::X, v.x),
-                hidden(rent::Y, v.y),
-                hidden(rent::DAYS, days.to_string()),
-                hidden(rent::LISTING_ID, ad.id.to_string()),
-            ],
-        )
-        .on_submit(Action::submit("rental.create"))
-        .into(),
+        form(FORM, fields)
+            .on_submit(Action::submit("rental.create"))
+            .into(),
     );
-    let mut s = Screen::sheet("first_tile", confirm_route(v.x, v.y, ad.id))
-        .refresh_on([Key::tile(v.x, v.y), Key::wallet(), my_tiles_key()])
-        .body(body);
-    if can_pay {
-        let it = if from.is_some() { "this one" } else { "it" };
-        s = s.footer(ui![button(
-            format!("Light {it} for {coins}"),
-            Action::submit_form("rental.create", FORM)
-        )
-        .primary()]);
+    let light = match (from, short) {
+        (Some(_), _) => format!("Light this one for {coins}"),
+        (None, true) => format!("Light it for {}", day_count(days)),
+        (None, false) => format!("Light it for {coins}"),
+    };
+    let mut footer = ui![button(light, Action::submit_form("rental.create", FORM)).primary()];
+    if short && from.is_none() {
+        footer.push(button("Get more coins first", Action::navigate(super::COINS_ROUTE)).into());
     }
-    s
+    s.body(body).footer(footer)
 }
 
 /// `/up/{x}/{y}`: where a picture ends that has just gone up.

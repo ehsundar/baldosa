@@ -62,6 +62,8 @@ export interface ApiClientOptions {
 export interface Me {
   readonly coins: number | null;
   readonly tiles_need_you: boolean;
+  /** Pictures of theirs that are not on the wall. */
+  readonly saved_pictures: boolean;
 }
 
 export type ScreenResponse =
@@ -218,6 +220,7 @@ export class ApiClient {
     return {
       coins: typeof json?.coins === 'number' ? json.coins : null,
       tiles_need_you: json?.tiles_need_you === true,
+      saved_pictures: json?.saved_pictures === true,
     };
   }
 

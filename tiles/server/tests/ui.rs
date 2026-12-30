@@ -265,8 +265,12 @@ async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&member_cookie)).await;
     assert_eq!(labels(&r.body["toolbar"]), ["Report"]);
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&owner_cookie)).await;
-    assert_eq!(labels(&r.body["toolbar"]), ["Edit ad"]);
-    assert_eq!(labels(&r.body["footer"]), ["Extend"]);
+    assert_eq!(r.body["id"], "own_tile");
+    assert_eq!(r.body["footer"][0]["label"], "Keep it up longer");
+    assert_eq!(
+        labels(&r.body["footer"][1]["children"]),
+        ["Edit", "Take down"]
+    );
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&admin_cookie)).await;
     assert_eq!(labels(&r.body["toolbar"]), ["Hide listing"]);
 
@@ -282,7 +286,10 @@ async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
     }
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&owner_cookie)).await;
     assert_eq!(r.body["body"][0]["title"], "This tile is yours");
-    assert_eq!(labels(&r.body["footer"]), ["Choose an ad", "Extend"]);
+    assert_eq!(
+        labels(&r.body["footer"]),
+        ["Choose a picture", "Keep it longer", "Take down"]
+    );
 
     let r = get_screen(&app, "/tile/x/0/actions", None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);

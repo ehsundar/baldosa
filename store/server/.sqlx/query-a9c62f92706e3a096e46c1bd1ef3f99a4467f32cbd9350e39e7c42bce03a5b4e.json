@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM voucher_redemptions r JOIN vouchers v ON v.id = r.voucher_id\n                           WHERE v.code_hash = $1 AND r.user_id = $2) AS \"yes!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "yes!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a9c62f92706e3a096e46c1bd1ef3f99a4467f32cbd9350e39e7c42bce03a5b4e"
+}

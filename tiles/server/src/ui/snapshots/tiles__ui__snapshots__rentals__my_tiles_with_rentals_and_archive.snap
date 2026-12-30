@@ -1,6 +1,6 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
+expression: "checked(my_tiles::screen(&config(), &tiles, &archived, None, NOW))"
 ---
 {
   "bui": "1.7",
@@ -10,41 +10,25 @@ expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
   "presentation": "push",
   "refresh": {
     "keys": [
-      "my_tiles"
+      "my_tiles",
+      "wallet"
     ]
   },
   "body": [
     {
       "type": "section",
-      "title": "On the wall",
+      "title": "Held for you",
       "children": [
         {
-          "type": "list",
-          "rows": [
+          "type": "card",
+          "children": [
             {
-              "title": "Ana's bakery",
-              "subtitle": "Tile 3, -4 · until 28 Dec 2026",
-              "leading": {
-                "type": "image",
-                "url": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-000000000258/256.webp",
-                "alt": "Ana's bakery"
-              },
-              "action": {
-                "type": "navigate",
-                "route": "/rent/3/-4"
-              }
-            },
-            {
-              "title": "No listing yet",
-              "subtitle": "Tile 0, 0 · reset, extend by 3 Dec 2026",
+              "type": "row",
+              "title": "Nothing on it yet",
+              "subtitle": "Off the wall. The tile is yours until 3 December.",
               "leading": {
                 "type": "icon",
                 "icon": "grid"
-              },
-              "trailing": {
-                "type": "badge",
-                "text": "Reset",
-                "tone": "warning"
               },
               "action": {
                 "type": "navigate",
@@ -52,68 +36,107 @@ expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
               }
             },
             {
+              "type": "button",
+              "label": "Light it again",
+              "style": "primary",
+              "action": {
+                "type": "navigate",
+                "route": "/rent/0/0"
+              }
+            }
+          ],
+          "tone": "danger"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "On the wall",
+      "children": [
+        {
+          "type": "card",
+          "children": [
+            {
+              "type": "row",
+              "title": "Ana's bakery",
+              "subtitle": "27 days left, until 28 December",
+              "leading": {
+                "type": "image",
+                "url": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-000000000258/256.webp",
+                "alt": "",
+                "large": true
+              },
+              "action": {
+                "type": "navigate",
+                "route": "/tile/3/-4"
+              }
+            },
+            {
+              "type": "squares",
+              "label": "27 days left, until 28 December",
+              "style": "line",
+              "value": 27,
+              "total": 30
+            }
+          ]
+        },
+        {
+          "type": "card",
+          "children": [
+            {
+              "type": "row",
               "title": "Picture still processing",
-              "subtitle": "Tile 5, 6 · until 28 Dec 2026",
+              "subtitle": "27 days left, until 28 December",
               "leading": {
                 "type": "colour",
                 "colour": "#1C7ED6"
               },
               "action": {
                 "type": "navigate",
-                "route": "/rent/5/6"
+                "route": "/tile/5/6"
               }
+            },
+            {
+              "type": "squares",
+              "label": "27 days left, until 28 December",
+              "style": "line",
+              "value": 27,
+              "total": 30
             }
-          ],
-          "empty": {
-            "type": "empty_state",
-            "icon": "grid",
-            "title": "No tiles yet",
-            "message": "Pick an empty tile on the wall and buy it."
-          }
+          ]
         }
       ]
     },
     {
       "type": "section",
-      "title": "Archived ads",
+      "title": "Saved pictures",
       "children": [
         {
-          "type": "list",
-          "rows": [
+          "type": "pictures",
+          "items": [
             {
+              "image": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-000000000259/256.webp",
               "title": "Old studio",
-              "subtitle": "Not on the wall: pick it when you buy a tile",
-              "leading": {
-                "type": "image",
-                "url": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-000000000259/256.webp",
-                "alt": "Old studio"
-              },
               "action": {
-                "type": "navigate",
-                "route": "/content/documents/01930000-0000-7000-8000-0000000001f5/edit"
+                "type": "call",
+                "action_id": "rental.choose_tile",
+                "params": {
+                  "listing_id": "01930000-0000-7000-8000-0000000001f5"
+                }
               }
             }
-          ],
-          "empty": {
-            "type": "empty_state",
-            "icon": "image",
-            "title": "Nothing archived",
-            "message": "Ads of tiles that have reset wait here to be used again."
+          ]
+        },
+        {
+          "type": "button",
+          "label": "Edit or delete pictures",
+          "style": "plain",
+          "action": {
+            "type": "navigate",
+            "route": "/content/mine/tiles.ad"
           }
         }
       ]
-    }
-  ],
-  "footer": [
-    {
-      "type": "button",
-      "label": "My ads",
-      "style": "secondary",
-      "action": {
-        "type": "navigate",
-        "route": "/content/mine/tiles.ad"
-      },
-      "icon": "image"
     }
   ]
 }

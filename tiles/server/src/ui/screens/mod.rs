@@ -20,6 +20,11 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339, macros::form
 
 use super::{Access, ScreenRoute, match_route};
 
+/// The coins screens are the store's, mounted here by the gateway (ADR-0066).
+pub const COINS_ROUTE: &str = "/coins";
+pub const CODE_ROUTE: &str = "/coins/code";
+pub const ASK_ROUTE: &str = "/coins/ask";
+
 /// Every screen route the API serves. First match wins.
 pub static ROUTES: &[ScreenRoute] = &[
     ScreenRoute {

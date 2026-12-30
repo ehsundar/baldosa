@@ -436,6 +436,20 @@ Vouchers live only in the wallet (Baldosa has none since ADR-0028); admin grants
 app grants. Screens: `/store/wallet` (balance, history, redeem a voucher). Baldosa's `/wallet` links there and
 shows the balance from the internal API. Redeeming is rate-limited per member and per client address ([Limits](../../tiles/docs/limits.md) §7).
 
+**Inside Baldosa** ([ADR-0066](../../docs/adr/0066-coins-inside-an-app-and-asking-for-them.md), `src/ui/coins.rs`). The gateway's `coins_screens` sends Baldosa's
+`/v1/ui/screens/coins…` and `coins.*` actions here, under `/v1/mounts/tiles/…`, with permissions `tiles.coins.*`:
+
+| Route or action | What |
+|---|---|
+| `/coins` | The balance, the two ways to more, and the history: a hold's or grant's memo, or "Code SPRING30" |
+| `/coins/code?code=`, `coins.redeem` | One field. `baldosa.app/code/SPRING30` opens it filled in. A code that gives nothing says why: unknown, used by them, ended on a day, or all used |
+| `/coins/added?code=` | What the code gave, only for whoever redeemed it |
+| `/coins/ask`, `coins.ask` | "Ask for coins": what it is for (`limits.wallet.request_chars`), one open at a time, `requests_per_window` in `request_window_days` |
+
+A request (`coin_requests`, `src/wallet/requests.rs`) publishes `store.coins.asked` and sends `store.coins-asked` to everyone with the role
+`coins.alert_role`. They answer at `/admin/wallet/requests` with one of `coins.request_amounts` or none, and a line: a `grant`, `store.coins.answered`, and
+`store.coins-given` or `store.coins-declined` to the person. An erased person's requests are deleted.
+
 ## 8. Screens
 
 | Route | Who | Shows |
@@ -459,7 +473,7 @@ or not answering), archived, or outside their active window show why instead of 
 Member (`[roles.member]`): `store.shop.checkout`, `store.shop.buy_with_coins`, `store.wallet.voucher.redeem`.
 Admin: `store.admin.view`, `store.admin.product.save`, `store.admin.product.archive`, `store.admin.plan.save`,
 `store.admin.order.refund`, `store.admin.order.replay`, `store.admin.wallet.grant`,
-`store.admin.voucher.create`, `store.admin.voucher.disable`. New role `store.admin` = `store.admin.*`;
+`store.admin.voucher.create`, `store.admin.voucher.disable`, `store.admin.request.give`, `store.admin.request.decline`. Mounted in Baldosa: `tiles.coins.redeem`, `tiles.coins.ask`. New role `store.admin` = `store.admin.*`;
 a later `store.support` could hold only `view` and `order.replay`. The bus's own screens and actions are
 the bus app's (`bus.admin.*`, [Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)), not the store's.
 
@@ -490,6 +504,7 @@ Refunds arrive with phase 2; the order screen already replays stuck grants.
 | `invoices`, `invoice_counters` | Invoices and credit notes (immutable), gapless numbers per year |
 | schema `bus` | Messages, deliveries, attempts, schedules ([Bus §5](../../bus/docs/bus.md#5-tables-schema-bus)) |
 | `wallet_accounts`, `wallet_transfers`, `wallet_postings`, `wallet_holds` | The ledger (Baldosa's schema, prefixed) |
+| `coin_requests` | Who asked for coins, in which app, what for, and the answer (§7) |
 | `vouchers`, `voucher_redemptions` | Moved from Baldosa. Found by `code_hash` (SHA-256 of the code normalised as Baldosa does); imported vouchers keep only the hash, imported redemptions have no store transfer |
 | `action_idempotency`, `audit_log` | As in every app |
 

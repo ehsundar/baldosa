@@ -284,7 +284,8 @@ fn components() -> Vec<Fixture> {
                     .subtitle("Tile 3, -4")
                     .leading(RowLeading::Image {
                         url: img(1, 64),
-                        alt: "Bakery tile".into()
+                        alt: "Bakery tile".into(),
+                        large: false,
                     })
                     .trailing(RowTrailing::Badge {
                         text: "Active".into(),
@@ -858,9 +859,17 @@ fn components() -> Vec<Fixture> {
         .since("1.7"),
         fx(
             "component.pictures",
-            "BUI 1.7. Two square pictures side by side with \"Pots\" and \"Glaze workshop\" under them; each opens \
-             something. Clients without 1.7 get a list of rows.",
-            screen("component.pictures", "pictures").body(ui![pictures([
+            "BUI 1.7. A card with a warning edge and a large picture beside \"Pots\" and \"Comes down tomorrow\". Under it \
+             two square pictures side by side with \"Pots\" and \"Glaze workshop\" under them; each opens something. \
+             Clients without 1.7 get a card without an edge, a small picture and a list of rows.",
+            screen("component.pictures", "pictures").body(ui![card(ui![row("Pots")
+                    .leading(RowLeading::Image {
+                        url: "https://cdn.baldosa.app/i/a/512.webp".into(),
+                        alt: String::new(),
+                        large: true,
+                    })
+                    .subtitle("Comes down tomorrow")])
+                .tone(Tone::Warning), pictures([
                 picture(
                     "https://cdn.baldosa.app/i/a/512.webp",
                     "Pots",

@@ -1,4 +1,4 @@
-//! Rental rules (`tiles/docs/coins-and-rentals.md` §5–6): offered durations, caps, the renewal arithmetic,
+//! Rental rules (`tiles/docs/coins-and-rentals.md` §5–6): the lengths on offer, caps, the renewal arithmetic,
 //! the lifecycle phase of a rental and who may rent a tile.
 //!
 //! Times are Unix seconds passed in by the caller (no clock here). A rental pays for the period
@@ -16,8 +16,8 @@ pub const DAY_SECS: i64 = 86_400;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum RentalError {
-    #[error("{days} days is not one of the offered durations")]
-    DurationNotOffered { days: u32 },
+    #[error("a rental lasts at least one day")]
+    ZeroDays,
     #[error("a rental or renewal lasts at most {max} days")]
     TooLong { max: u32 },
     #[error("you can rent at most {max} tiles at a time")]
@@ -42,43 +42,31 @@ pub struct RentalCaps {
 
 /// `[pricing]` (`tiles/docs/coins-and-rentals.md` §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Pricing<'a> {
+pub struct Pricing {
     pub coins_per_day: i64,
-    pub durations_days: &'a [u32],
     pub grace_days: u32,
 }
 
-impl Pricing<'_> {
+impl Pricing {
     /// The grace window in seconds.
     pub fn grace_secs(&self) -> i64 {
         i64::from(self.grace_days) * DAY_SECS
     }
 
-    /// Checks `days` against the offered durations, the single-rental cap and the paid-ahead cap (a
-    /// period of `days` bought now ends `days` from now) and returns the price. Extensions are
+    /// Checks `days` against the single-rental cap and the paid-ahead cap (a period of `days` bought now
+    /// ends `days` from now) and returns the price: any number of days from one (ADR-0065). Extensions are
     /// checked against the paid-ahead cap from their new end too ([`renew`]).
     pub fn quote(&self, days: u32, caps: &RentalCaps) -> Result<i64, RentalError> {
-        if days > caps.max_days {
-            return Err(RentalError::TooLong { max: caps.max_days });
-        }
-        if days > caps.max_paid_ahead_days {
-            return Err(RentalError::PaidAheadTooFar {
-                max_days: caps.max_paid_ahead_days,
-            });
-        }
-        if !self.durations_days.contains(&days) {
-            return Err(RentalError::DurationNotOffered { days });
-        }
+        check_days(days, caps)?;
         Ok(rental_price(days, self.coins_per_day)?)
     }
 }
 
-/// Checks the length of a rental paid with a tile pass (`tiles/docs/coins-and-rentals.md` §8): a pass buys
-/// exactly its `days`, which need not be an offered duration but must respect the single-rental and
-/// paid-ahead caps like any purchase. Renewal passes are bounded by [`renew`] like paid extensions.
-pub fn check_pass_days(days: u32, caps: &RentalCaps) -> Result<(), RentalError> {
+/// Checks the length of a rental, paid with coins or with a pass (`tiles/docs/coins-and-rentals.md` §5, §8):
+/// any number of days within the single-rental and paid-ahead caps. Extensions are bounded by [`renew`] too.
+pub fn check_days(days: u32, caps: &RentalCaps) -> Result<(), RentalError> {
     if days == 0 {
-        return Err(RentalError::DurationNotOffered { days });
+        return Err(RentalError::ZeroDays);
     }
     if days > caps.max_days {
         return Err(RentalError::TooLong { max: caps.max_days });
@@ -165,21 +153,37 @@ pub fn renew(
     Ok(new_end)
 }
 
-/// The longest offered duration a renewal at `now` may still buy (`None` when none fits).
-pub fn longest_renewal(
-    end: i64,
-    grace_secs: i64,
-    now: i64,
-    pricing: &Pricing<'_>,
-    caps: &RentalCaps,
-) -> Option<u32> {
-    pricing
-        .durations_days
+/// The most days a renewal at `now` may still add: whole days up to the paid-ahead cap, and at most
+/// `max_days`. 0 when none fits, or the rental is over.
+pub fn room(end: i64, grace_secs: i64, now: i64, caps: &RentalCaps) -> u32 {
+    let base = match phase(end, grace_secs, now) {
+        Phase::Active => end,
+        Phase::Grace => now,
+        Phase::Expired => return 0,
+    };
+    let ahead = days_secs(caps.max_paid_ahead_days).saturating_sub(base.saturating_sub(now));
+    u32::try_from(ahead / DAY_SECS)
+        .unwrap_or(0)
+        .min(caps.max_days)
+}
+
+/// The lengths to choose from when `most` days are possible: up to two of the usual `durations`, and as
+/// many as possible. Less than the shortest usual one leaves one choice, all of them; none leaves nothing.
+pub fn offers(durations: &[u32], most: u32) -> Vec<u32> {
+    let mut days: Vec<u32> = durations
         .iter()
         .copied()
-        .filter(|d| *d <= caps.max_days)
-        .filter(|d| renew(end, grace_secs, now, *d, caps).is_ok())
-        .max()
+        .filter(|d| *d < most)
+        .take(2)
+        .collect();
+    days.extend((most > 0).then_some(most));
+    days
+}
+
+/// Days of light left at `now`: a day that has begun counts.
+pub fn days_left(end: i64, now: i64) -> u32 {
+    let secs = end.saturating_sub(now).max(0);
+    u32::try_from(secs.div_euclid(DAY_SECS) + i64::from(secs % DAY_SECS != 0)).unwrap_or(u32::MAX)
 }
 
 /// The rental currently blocking a tile, as far as the rules care.
@@ -235,50 +239,40 @@ mod tests {
         max_days: 365,
         max_paid_ahead_days: 730,
     };
-    const DURATIONS: &[u32] = &[7, 30, 90];
-    const PRICING: Pricing<'static> = Pricing {
+    const PRICING: Pricing = Pricing {
         coins_per_day: 10,
-        durations_days: DURATIONS,
         grace_days: 3,
     };
     const NOW: i64 = 1_800_000_000;
     const GRACE: i64 = 3 * DAY_SECS;
 
     #[test]
-    fn pass_days_need_not_be_offered_but_respect_the_caps() {
-        assert_eq!(check_pass_days(14, &CAPS), Ok(()));
-        assert_eq!(check_pass_days(1, &CAPS), Ok(()));
+    fn any_number_of_days_within_the_caps() {
+        assert_eq!(check_days(14, &CAPS), Ok(()));
+        assert_eq!(check_days(1, &CAPS), Ok(()));
+        assert_eq!(check_days(0, &CAPS), Err(RentalError::ZeroDays));
         assert_eq!(
-            check_pass_days(0, &CAPS),
-            Err(RentalError::DurationNotOffered { days: 0 })
-        );
-        assert_eq!(
-            check_pass_days(366, &CAPS),
+            check_days(366, &CAPS),
             Err(RentalError::TooLong { max: 365 })
         );
         let near = RentalCaps {
             max_paid_ahead_days: 60,
             ..CAPS
         };
-        assert_eq!(check_pass_days(60, &near), Ok(()));
+        assert_eq!(check_days(60, &near), Ok(()));
         assert_eq!(
-            check_pass_days(61, &near),
+            check_days(61, &near),
             Err(RentalError::PaidAheadTooFar { max_days: 60 })
         );
     }
 
     #[test]
-    fn quotes_offered_durations_only() {
+    fn quotes_any_number_of_days_within_the_caps() {
         assert_eq!(PRICING.quote(7, &CAPS), Ok(70));
         assert_eq!(PRICING.quote(90, &CAPS), Ok(900));
-        assert_eq!(
-            PRICING.quote(8, &CAPS),
-            Err(RentalError::DurationNotOffered { days: 8 })
-        );
-        assert_eq!(
-            PRICING.quote(0, &CAPS),
-            Err(RentalError::DurationNotOffered { days: 0 })
-        );
+        assert_eq!(PRICING.quote(8, &CAPS), Ok(80));
+        assert_eq!(PRICING.quote(1, &CAPS), Ok(10));
+        assert_eq!(PRICING.quote(0, &CAPS), Err(RentalError::ZeroDays));
         let short = RentalCaps {
             max_days: 30,
             ..CAPS
@@ -332,6 +326,26 @@ mod tests {
     }
 
     #[test]
+    fn offers_two_usual_lengths_and_all_that_is_possible() {
+        let usual = [7, 14, 30];
+        assert_eq!(offers(&usual, 60), [7, 14, 60]);
+        assert_eq!(offers(&usual, 30), [7, 14, 30]);
+        assert_eq!(offers(&usual, 14), [7, 14]);
+        assert_eq!(offers(&usual, 12), [7, 12]);
+        assert_eq!(offers(&usual, 5), [5]);
+        assert_eq!(offers(&usual, 0), [0; 0]);
+    }
+
+    #[test]
+    fn a_day_that_has_begun_is_left() {
+        assert_eq!(days_left(NOW + 14 * DAY_SECS, NOW), 14);
+        assert_eq!(days_left(NOW + 13 * DAY_SECS + 1, NOW), 14);
+        assert_eq!(days_left(NOW + 1, NOW), 1);
+        assert_eq!(days_left(NOW, NOW), 0);
+        assert_eq!(days_left(NOW - 5, NOW), 0);
+    }
+
+    #[test]
     fn rentals_in_grace_extend_from_now() {
         let end = NOW - DAY_SECS;
         assert_eq!(renew(end, GRACE, NOW, 7, &CAPS), Ok(NOW + 7 * DAY_SECS));
@@ -355,9 +369,12 @@ mod tests {
             renew(end, GRACE, NOW, 90, &CAPS),
             Err(RentalError::PaidAheadTooFar { max_days: 730 })
         );
-        assert_eq!(longest_renewal(end, GRACE, NOW, &PRICING, &CAPS), Some(30));
+        assert_eq!(room(end, GRACE, NOW, &CAPS), 30);
+        assert_eq!(room(end + 1, GRACE, NOW, &CAPS), 29);
         let full = NOW + 730 * DAY_SECS;
-        assert_eq!(longest_renewal(full, GRACE, NOW, &PRICING, &CAPS), None);
+        assert_eq!(room(full, GRACE, NOW, &CAPS), 0);
+        assert_eq!(room(NOW - 1, GRACE, NOW, &CAPS), 365, "held: from now");
+        assert_eq!(room(NOW - GRACE, GRACE, NOW, &CAPS), 0, "over");
         assert_eq!(
             renew(i64::MAX - 1, GRACE, NOW, 7, &CAPS),
             Err(RentalError::Overflow)

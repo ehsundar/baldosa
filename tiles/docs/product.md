@@ -144,7 +144,7 @@ All nine questions were settled on their defaults on 2026-11-30 — see the [dec
 |---|---|---|
 | Q1 | Name of the coin? (*coin*, *teja*, *azulejo*, ⭐ *star*…) | "coin" |
 | Q2 | Rent price model: flat per tile per day, or more expensive near `(0, 0)`? | Flat, 1 coin / day (was 10; decision log 2026-12-02) |
-| Q3 | Allowed rental durations? | 7, 30, 60 days; a tile never resets more than 60 days from now (decision log 2026-12-02) |
+| Q3 | Allowed rental durations? | Any number of days, 7, 14 and 30 offered (ADR-0065); a tile never resets more than 60 days from now (decision log 2026-12-02) |
 | Q4 | Is the wall public to visitors, or only to signed-in members? | Public read, sign-in to rent |
 | Q5 | Open sign-up for any Google account, or invite-only? | Open sign-up, and 30 welcome coins for everyone (was voucher-only; decision log 2026-12-28) |
 | Q6 | Can members transfer coins to each other? | No (keeps the economy simple and closed) |

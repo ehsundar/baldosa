@@ -146,6 +146,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Member balance (`wallet.balance_max`) | **10 000 000 000** coins |
 | Admin grant / app grant (`wallet.admin_grant_max`, `app_grant_max`) | **1 000 000** coins each |
 | Voucher amount / redemptions / days (`wallet.voucher_*`) | **100 000** coins / **10 000** / **3 650** days |
+| "Ask for coins" (`wallet.request_chars`, `requests_per_window`, `request_window_days`) | **500** characters; one open per person, **5** in **30** days |
 | Voucher code / memo / app idempotency key (`wallet.voucher_code_chars`, `memo_chars`, `idempotency_key_chars`) | **32** / **200** / **256** characters |
 | Wallet history shown (`wallet.history_shown`) | **100** lines |
 | Ledger import batch (`wallet.import_batch_max`) | **1 000** items |

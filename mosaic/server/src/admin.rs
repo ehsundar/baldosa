@@ -206,6 +206,7 @@ fn version_screen(state: &AppState, app: &Overview, v: &Version) -> Screen {
         let picture = row("In the store").leading(RowLeading::Image {
             url: state.config.icon_url(&a.id),
             alt: String::new(),
+            large: false,
         });
         body.insert(0, picture.into());
     } else {

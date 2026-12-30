@@ -30,7 +30,7 @@ expression: "checked(sign_in::screen(&ctx(None), Some(\"/rent/3/-4\")))"
       "route": "/pages/blocks/sign-in-intro",
       "fallback": {
         "type": "text",
-        "text": "Sign in to buy tiles, edit your listings and see your wallet. Browsing the wall needs no account.",
+        "text": "Your tiles and coins are kept under your name. Looking around needs no account.",
         "style": "body",
         "tone": "default"
       }

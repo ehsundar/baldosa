@@ -6,7 +6,12 @@ use serde::Serialize;
 use time::{Duration, OffsetDateTime};
 use utoipa::ToSchema;
 
-use crate::{app::AppState, auth::User, error::ApiError, repo::rentals};
+use crate::{
+    app::AppState,
+    auth::User,
+    error::ApiError,
+    repo::{listings, rentals},
+};
 
 /// The numbers over the wall.
 #[derive(Debug, Serialize, ToSchema)]
@@ -15,6 +20,8 @@ pub struct MeResponse {
     pub coins: Option<i64>,
     /// One of their tiles comes down within `limits.rentals.warn_days`, or is being held for them.
     pub tiles_need_you: bool,
+    /// They have pictures that are not on the wall: a free tile leads to those instead of the picker.
+    pub saved_pictures: bool,
 }
 
 /// The signed-in member's coins, and whether a tile needs them.
@@ -34,6 +41,9 @@ pub async fn get_me(
     let now = OffsetDateTime::now_utc();
     let soon = now + Duration::days(i64::from(state.config.limits.rentals.warn_days));
     let tiles_need_you = rentals::any_ending(&state.db, user.user_id, now, soon).await?;
+    let saved_pictures = !listings::archived_of(&state.db, user.user_id, now, 1)
+        .await?
+        .is_empty();
     let coins = match state.wallet.balance(user.user_id).await {
         Ok(coins) => Some(coins),
         Err(e) => {
@@ -44,5 +54,6 @@ pub async fn get_me(
     Ok(Json(MeResponse {
         coins,
         tiles_need_you,
+        saved_pictures,
     }))
 }

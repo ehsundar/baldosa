@@ -14,7 +14,7 @@
 //! | `rental.renewed` | renter id | `rental_id`, `renter_id`, `x`, `y`, `listing_id`, `started`, `until`, `paid_with` |
 //! | `rental.restated` | renter id | `rental_id`, `renter_id`, `x`, `y`, `listing_id`, `started`, `until`: a tile that is up, said again because stats asked |
 //! | `rental.listing_changed` | renter id | `rental_id`, `renter_id`, `x`, `y`, `listing_id` (or `null`) |
-//! | `rental.ended` | renter id | `rental_id`, `renter_id`, `x`, `y`, `listing_id`, `status` (`grace`: the paid period is over; `expired`: the grace window too) |
+//! | `rental.ended` | renter id | `rental_id`, `renter_id`, `x`, `y`, `listing_id`, `status` (`grace`: the paid period is over; `expired`: the grace window too; `cancelled`: its renter took it down) |
 //! | `wall.measured` | | `tiles`, `lit` (without sample tiles), on a schedule |
 
 use serde_json::Value;

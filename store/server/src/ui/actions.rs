@@ -212,7 +212,7 @@ fn wait_text(wait: std::time::Duration) -> String {
 /// Counts a redemption attempt against the per-member and per-address limits
 /// (`limits.rate.voucher_redeem_*`); `rate_limited` when either is used up. Every attempt counts,
 /// successful or not; a retry answered from the stored result never gets here.
-fn check_redeem_limits(ctx: &Ctx, user: Uuid) -> Result<(), ActionError> {
+pub fn check_redeem_limits(ctx: &Ctx, user: Uuid) -> Result<(), ActionError> {
     let state = &ctx.state;
     let limited = state.voucher_redeem_limit.check(user).err().or_else(|| {
         ctx.client_ip.and_then(|ip| {
@@ -237,6 +237,18 @@ fn check_redeem_limits(ctx: &Ctx, user: Uuid) -> Result<(), ActionError> {
     }
 }
 
+/// Why a code gave nothing, under its field.
+pub fn voucher_error(e: VoucherError) -> ActionError {
+    if let Some(words) = super::coins::voucher_words(&e) {
+        return invalid("code", words);
+    }
+    match e {
+        VoucherError::Wallet(WalletError::Ledger(e)) => refused("wallet", e.to_string()),
+        VoucherError::Wallet(WalletError::Database(e)) => e.into(),
+        other => ApiError::Internal(other.into()).into(),
+    }
+}
+
 async fn redeem(ctx: &Ctx, p: &Params) -> Result<ActionResult, ActionError> {
     let v = ctx.signed_in()?;
     check_redeem_limits(ctx, v.user_id)?;
@@ -250,18 +262,7 @@ async fn redeem(ctx: &Ctx, p: &Params) -> Result<ActionResult, ActionError> {
     .await;
     let r = match r {
         Ok(r) => r,
-        Err(e) => {
-            return Err(match e {
-                VoucherError::UnknownCode => invalid("code", "That code is not valid."),
-                VoucherError::NotRedeemable => invalid("code", "This voucher is no longer valid."),
-                VoucherError::AlreadyRedeemed => {
-                    invalid("code", "You already redeemed this voucher.")
-                }
-                VoucherError::Wallet(WalletError::Ledger(e)) => refused("wallet", e.to_string()),
-                VoucherError::Wallet(WalletError::Database(e)) => e.into(),
-                other => ApiError::Internal(other.into()).into(),
-            });
-        }
+        Err(e) => return Err(voucher_error(e)),
     };
     tx.commit().await?;
     Ok(ActionResult::ok()

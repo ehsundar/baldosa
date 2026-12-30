@@ -684,6 +684,17 @@
             "string",
             "null"
           ]
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "An edge in this colour around a card that needs somebody. BUI 1.7: ignored by older clients."
         }
       },
       "type": "object"
@@ -2977,10 +2988,13 @@
           "type": "object"
         },
         {
-          "description": "A small square picture.",
+          "description": "A small square picture. `large`: the row is about it (BUI 1.7: ignored by older clients).",
           "properties": {
             "alt": {
               "type": "string"
+            },
+            "large": {
+              "type": "boolean"
             },
             "type": {
               "const": "image",

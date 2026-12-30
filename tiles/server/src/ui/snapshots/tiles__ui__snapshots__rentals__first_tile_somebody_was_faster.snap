@@ -47,13 +47,13 @@ expression: checked(moved)
         },
         {
           "type": "hidden",
-          "name": "days",
-          "value": "30"
+          "name": "listing_id",
+          "value": "01930000-0000-7000-8000-0000000001f5"
         },
         {
           "type": "hidden",
-          "name": "listing_id",
-          "value": "01930000-0000-7000-8000-0000000001f5"
+          "name": "days",
+          "value": "30"
         }
       ],
       "submit": {

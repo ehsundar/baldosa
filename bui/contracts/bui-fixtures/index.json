@@ -299,7 +299,7 @@
     },
     {
       "conforms": true,
-      "description": "BUI 1.7. Two square pictures side by side with \"Pots\" and \"Glaze workshop\" under them; each opens something. Clients without 1.7 get a list of rows.",
+      "description": "BUI 1.7. A card with a warning edge and a large picture beside \"Pots\" and \"Comes down tomorrow\". Under it two square pictures side by side with \"Pots\" and \"Glaze workshop\" under them; each opens something. Clients without 1.7 get a card without an edge, a small picture and a list of rows.",
       "file": "component.pictures.json",
       "kind": "screen",
       "name": "component.pictures",

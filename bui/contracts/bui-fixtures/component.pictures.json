@@ -1,6 +1,23 @@
 {
   "body": [
     {
+      "children": [
+        {
+          "leading": {
+            "alt": "",
+            "large": true,
+            "type": "image",
+            "url": "https://cdn.baldosa.app/i/a/512.webp"
+          },
+          "subtitle": "Comes down tomorrow",
+          "title": "Pots",
+          "type": "row"
+        }
+      ],
+      "tone": "warning",
+      "type": "card"
+    },
+    {
       "items": [
         {
           "action": {

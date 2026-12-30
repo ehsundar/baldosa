@@ -304,6 +304,7 @@ fn app_row(state: &AppState, device: Uuid, app: &str, name: &str) -> Row {
         .leading(RowLeading::Image {
             url: state.config.icon_url(app),
             alt: String::new(),
+            large: false,
         })
         .action(Action::navigate(format!("/devices/{device}/apps/{app}")))
 }
@@ -359,6 +360,7 @@ async fn store_app_screen(state: &AppState, d: &Device, id: &str) -> Result<Scre
             .leading(RowLeading::Image {
                 url: state.config.icon_url(&app.id),
                 alt: String::new(),
+                large: false,
             })
             .into(),
         text(&app.summary).tone(TextTone::Secondary).into(),

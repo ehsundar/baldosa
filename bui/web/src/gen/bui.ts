@@ -183,6 +183,7 @@ icon: Icon
 type: "icon"
 } | {
 alt: string
+large?: boolean
 type: "image"
 url: string
 } | {
@@ -508,6 +509,10 @@ export interface Card {
 action?: (Action | null)
 children?: Component[]
 id?: (string | null)
+/**
+ * An edge in this colour around a card that needs somebody. BUI 1.7: ignored by older clients.
+ */
+tone?: (Tone | null)
 }
 /**
  * `text`. Always rendered as text: never parsed as markup. Wraps; never truncated.

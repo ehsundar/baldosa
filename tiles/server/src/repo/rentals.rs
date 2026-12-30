@@ -319,6 +319,31 @@ pub async fn set_grace(db: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Er
     Ok(())
 }
 
+/// A live rental → `cancelled`: its tile is free at once (the caller holds the row lock).
+pub async fn cancel(db: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE rentals SET status = 'cancelled', updated_at = now() WHERE id = $1",
+        id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// The tile `user` had last, however it ended.
+pub async fn last_tile(
+    db: impl PgExecutor<'_>,
+    user: Uuid,
+) -> Result<Option<(i32, i32)>, sqlx::Error> {
+    let r = sqlx::query!(
+        "SELECT x, y FROM rentals WHERE renter_id = $1 ORDER BY lower(period) DESC LIMIT 1",
+        user
+    )
+    .fetch_optional(db)
+    .await?;
+    Ok(r.map(|r| (r.x, r.y)))
+}
+
 /// `grace` rentals whose blocking period ended by `now`: the sweeper's candidates for [`expire`].
 pub async fn grace_over(
     db: impl PgExecutor<'_>,

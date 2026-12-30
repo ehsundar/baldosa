@@ -42,7 +42,7 @@ pub fn screen(ctx: &UiCtx, then: Option<&str>) -> Screen {
         title("Sign in to Baldosa"),
         super::cms_copy(
             "sign-in-intro",
-            text("Sign in to buy tiles, edit your listings and see your wallet. Browsing the wall needs no account."),
+            text("Your tiles and coins are kept under your name. Looking around needs no account."),
         ),
         native(
             Island::SignIn(SignInProps {

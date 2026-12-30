@@ -1,6 +1,6 @@
 # Status
 
-**Updated 2026-12-30, v0.1.31.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
+**Updated 2026-12-30, v0.1.32.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
 and how it was checked, is in the [history](history.md). `just state` shows what is not pushed or not released.
 
 Everything is live on [baldosa.app](https://baldosa.app), in one process on one server ([infrastructure](../platform/docs/infrastructure.md)).
@@ -8,10 +8,10 @@ There are no active users yet, so data may still be thrown away when that makes 
 
 | Part | Today | Not there |
 |---|---|---|
-| [Baldosa](../tiles/docs/product.md), the wall (`tiles/`) | Live on the web: rent with coins, ads from the CMS, reminders. `baldosa.app` opens on the wall and installs as an app. A picture is chosen, framed and seen in its place before signing in; new people get 30 coins, which light it for 30 days | iOS; the wall holds [sample tiles](../tiles/docs/samples.md), few by people |
+| [Baldosa](../tiles/docs/product.md), the wall (`tiles/`) | Live on the web: rent with coins, ads from the CMS, reminders. `baldosa.app` opens on the wall and installs as an app. A picture is chosen, framed and seen in its place before signing in; new people get 30 coins, which light it for 30 days. A tile is up for any number of days, and can be taken down | iOS; the wall holds [sample tiles](../tiles/docs/samples.md), few by people |
 | [Tasks](../todos/docs/todos.md) (`todos/`) | Live on the web and on mosaic, with focus time and voice memos | Reminders for due tasks |
 | [CMS](../cms/docs/cms.md) (`cms/`) | Live: pages, blog, documents of other apps, restricted pages, printing, one editor that saves itself | |
-| [Store and wallet](../store/docs/store.md) (`store/`) | Live with coins and vouchers; passes and money prices are hidden until after the demo | Payments: Stripe is built, but not connected |
+| [Store and wallet](../store/docs/store.md) (`store/`) | Live with coins, vouchers and "Ask for coins", also inside Baldosa; passes and money prices are hidden until after the demo | Payments: Stripe is built, but not connected |
 | [Messaging](../messaging/docs/messaging.md) (`messaging/`) | Live: inbox, email, campaigns, notifications on mosaic | Other channels |
 | [Identity](../identity/docs/identity.md) (`identity/`) | Live: Google sign-in, roles, devices, no cookies | |
 | [Admin site](../admin/docs/admin.md) (`admin/`) | Live: one site made of each app's section | |

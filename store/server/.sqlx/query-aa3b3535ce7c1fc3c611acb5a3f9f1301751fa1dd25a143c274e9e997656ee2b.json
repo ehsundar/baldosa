@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, amount, max_redemptions, redeemed_count,\n                (disabled_at IS NOT NULL OR (expires_at IS NOT NULL AND expires_at <= now())) AS \"closed!\"\n           FROM vouchers WHERE code_hash = $1 FOR UPDATE",
+  "query": "SELECT id, amount, max_redemptions, redeemed_count, expires_at,\n                (disabled_at IS NOT NULL) AS \"disabled!\",\n                coalesce(expires_at <= now(), false) AS \"expired!\"\n           FROM vouchers WHERE code_hash = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -49,7 +49,24 @@
       },
       {
         "ordinal": 4,
-        "name": "closed!",
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "vouchers",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "disabled!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "expired!",
         "type_info": "Bool",
         "origin": "Expression"
       }
@@ -64,8 +81,10 @@
       false,
       false,
       false,
+      true,
+      null,
       null
     ]
   },
-  "hash": "f50e71e020497509e3b3043af46b6c369ba0046fe54dbb130dfb0fd5a3f41b99"
+  "hash": "aa3b3535ce7c1fc3c611acb5a3f9f1301751fa1dd25a143c274e9e997656ee2b"
 }

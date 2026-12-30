@@ -100,6 +100,7 @@ fn home(state: &AppState, offered: &[App], installed: impl Fn(&App) -> bool) -> 
                 .leading(RowLeading::Image {
                     url: state.config.icon_url(&app.id),
                     alt: String::new(),
+                    large: false,
                 })
                 .subtitle(&app.summary)
                 .action(Action::navigate(format!("/apps/{}", app.id)));

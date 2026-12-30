@@ -22,6 +22,17 @@ export function upTile(route: string | null): Tile | null {
   return route === null ? null : tileOf(UP.exec(route.split('?')[0] ?? ''));
 }
 
+const NEW_PICTURE = /^\/content\/new\/tiles\.ad\?(.+)$/u;
+
+/** The tile of the CMS's new-ad form, when the ad is for a tile that is not lit yet. */
+export function newPictureTile(route: string): Tile | null {
+  const query = new URLSearchParams(NEW_PICTURE.exec(route)?.[1] ?? '');
+  const [x, y] = [Number(query.get('x') ?? NaN), Number(query.get('y') ?? NaN)];
+  if (query.get('then') !== 'rental.choose_ad' || !Number.isInteger(x) || !Number.isInteger(y))
+    return null;
+  return { x, y };
+}
+
 /** Whether the screen is the price of this very draft, not of another picture or tile. */
 export function isPriceOf(route: string | null, draft: Draft | null): boolean {
   const ad = route === null ? undefined : PRICE.exec(route.split('?')[0] ?? '')?.[3];

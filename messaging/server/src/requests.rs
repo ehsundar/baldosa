@@ -10,6 +10,9 @@
 //! id and does nothing; messaging's own messages (invitations) use [`accept`] directly with app
 //! `messaging`.
 //!
+//! `to_role` instead of `to` names a role: whoever has it in identity when the request is taken (the one case
+//! that asks identity here, retried while it is away).
+//!
 //! A refused request (`unknown_template`, `template_not_allowed`, `invalid_params`, `params_too_large`,
 //! `bad_recipients`, `send_at_too_late`, an unknown app) is a dead delivery, with the reason; a database
 //! error is retried.
@@ -28,7 +31,8 @@ use uuid::Uuid;
 
 use crate::{
     config::Config,
-    jobs::services,
+    identity::{IdentityError, PeopleFilter},
+    jobs::{Services, services},
     templates::{ParamType, Templates},
 };
 
@@ -223,6 +227,25 @@ pub async fn accept(
     Ok(out)
 }
 
+/// The people who have `role`, as many as one request may reach.
+async fn people_with(s: &Services, role: &str) -> Result<Vec<Uuid>, HandlerError> {
+    let named = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c);
+    if role.is_empty() || !role.chars().all(named) {
+        return Err(HandlerError::fatal(format!("{role:?} is not a role")));
+    }
+    let filter = PeopleFilter {
+        role: Some(role.to_owned()),
+        ..PeopleFilter::default()
+    };
+    let most = s.config.limits.messaging.recipients_per_request;
+    let limit = i64::try_from(most).unwrap_or(i64::MAX);
+    match s.identity.people(&filter, None, limit).await {
+        Ok(page) => Ok(page.ids),
+        Err(e @ IdentityError::Off) => Err(HandlerError::fatal(e.to_string())),
+        Err(e) => Err(HandlerError::retry(e.to_string())),
+    }
+}
+
 /// `*.messaging.request` → `messaging.requests`: accepts the request in the delivery's transaction.
 pub async fn on_request(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let Some(app) = messaging_client::app_of(&msg.topic) else {
@@ -231,12 +254,23 @@ pub async fn on_request(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             msg.topic
         )));
     };
-    let req: MessageRequest = msg.payload_as()?;
+    let mut req: MessageRequest = msg.payload_as()?;
     let s = services(ctx)?;
     if app != crate::auth::APP && s.config.app(app).is_none() {
         return Err(HandlerError::fatal(format!(
             "{app} may not request messages: it is not in messaging's [apps], or its entry has a problem"
         )));
+    }
+    if let Some(role) = req.to_role.take() {
+        if !req.to.is_empty() {
+            return Err(HandlerError::fatal(
+                "a request has `to` or `to_role`, not both",
+            ));
+        }
+        req.to = people_with(&s, &role).await?;
+        if req.to.is_empty() {
+            return Ok(Outcome::Skip(format!("nobody has the role {role}")));
+        }
     }
     let key = msg.message_id.to_string();
     match accept(

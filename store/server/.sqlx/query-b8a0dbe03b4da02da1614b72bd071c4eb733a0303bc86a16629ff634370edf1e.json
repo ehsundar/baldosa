@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO coin_requests (id, user_id, app, reason) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (user_id) WHERE status = 'open' DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b8a0dbe03b4da02da1614b72bd071c4eb733a0303bc86a16629ff634370edf1e"
+}

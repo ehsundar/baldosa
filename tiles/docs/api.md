@@ -80,7 +80,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
     "rentals": { "active_per_user": 50, "max_days": 365, "max_paid_ahead_days": 60,
                  "warn_days": 3, "move_steps": 10 }
   },
-  "pricing": { "coins_per_day": 1, "durations_days": [7, 30, 60], "grace_days": 3, "first_tile_days": 30 },
+  "pricing": { "coins_per_day": 1, "durations_days": [7, 14, 30], "grace_days": 3, "first_tile_days": 30 },
   "first_tile_free_days": 30
 }
 ```
@@ -180,9 +180,12 @@ is served from M4.
 
 | Action id | Params | Effect | Coins? |
 |---|---|---|:-:|
-| `rental.create` | `x, y, days, listing_id?, pay_with?` | Debits price, creates rental (`days` one of `pricing.durations_days`, sent as the choice's string; `listing_id` one of the member's ads not on a tile). With `pay_with: "pass"` it uses one of the member's tile passes of exactly `days` instead of coins ([Coins §8](coins-and-rentals.md#8-passes-from-the-store)). Then, with an ad, `/up/{x}/{y}`; without one, the ad picker (`/content/pick/tiles.ad?then=rental.attach_ad&rental_id=…`), or the new-ad form when they have none to pick. A first tile bought with coins is always `pricing.first_tile_days`. If the tile is taken and there is an ad, it charges nothing and leads to the nearest free tile | ✅ |
+| `rental.create` | `x, y, days, listing_id?, pay_with?` | Debits price, creates rental (`days`: any whole number the caps allow, sent as the choice's string; `listing_id` one of the member's ads not on a tile). With `pay_with: "pass"` it uses one of the member's tile passes of exactly `days` instead of coins ([Coins §8](coins-and-rentals.md#8-passes-from-the-store)). Then, with an ad, `/up/{x}/{y}`; without one, the ad picker (`/content/pick/tiles.ad?then=rental.attach_ad&rental_id=…`), or the new-ad form when they have none to pick. If the tile is taken and there is an ad, it charges nothing and leads to the nearest free tile | ✅ |
 | `rental.renew` | `rental_id, days, pay_with?` | Debits price (`store` mode: holds it in the platform wallet and captures after commit, [Coins §6.1](coins-and-rentals.md#61-paying-from-the-platform-wallet); the wallet unreachable is `wallet_unavailable`) (or, with `pay_with: "pass"`, uses a renewal pass of exactly `days`), extends rental (from its end; from now in the grace window; at most `max_paid_ahead_days` ahead) | ✅ |
 | `rental.choose_ad` | `x, y, document_id` | The ad for a first tile, before it is bought: changes nothing, fetches the ad from the CMS if Baldosa has no projection yet, then `/rent/{x}/{y}/with/{document_id}` | |
+| `rental.choose_tile` | `listing_id` | One of the member's saved pictures should go up: on a free tile near the last one they had: `/rent/{x}/{y}?picture={listing_id}`, or `/rent/{x}/{y}/with/{listing_id}` for a first tile | |
+| `rental.take_down` | `rental_id` | Ends the member's own rental at once: the tile is free, the picture is saved, no coins come back ([ADR-0065](../../docs/adr/0065-any-number-of-days-and-taking-a-tile-down.md)). Then `/me/tiles` | |
+| `coins.redeem`, `coins.ask` | `code`; `reason` | Answered by the store ([Store §7](../../store/docs/store.md#7-the-wallet)) | ✅ |
 | `rental.attach_ad` | `rental_id, document_id` | Shows one of the member's ads (a CMS `tiles.ad` document) on their rental: fetched from the CMS if Baldosa has no projection yet, then attached and queued for publishing. Ads are made and edited in the CMS (`content.document.*`); an ad already on another tile is `listing_in_use`. Then `grid_focus` on the tile | |
 | `listing.report` | `listing_id, reason` | Files a report | |
 | `session.revoke_all` | — | Ends every platform session of the user (identity service), then `sign_out` | |

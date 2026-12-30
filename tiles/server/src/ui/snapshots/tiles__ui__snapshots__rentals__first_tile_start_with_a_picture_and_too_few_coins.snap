@@ -23,18 +23,10 @@ expression: "checked(first_tile::start(&c, &first(ads, 5)))"
       "tone": "default"
     },
     {
-      "type": "banner",
-      "tone": "warning",
-      "text": "You have 5 coins; your first tile costs 30 coins.",
-      "button": {
-        "label": "Open wallet",
-        "style": "secondary",
-        "action": {
-          "type": "navigate",
-          "route": "/wallet"
-        },
-        "icon": "wallet"
-      }
+      "type": "text",
+      "text": "It costs 30 coins. You have 5.",
+      "style": "body",
+      "tone": "default"
     },
     {
       "type": "section",

@@ -1,6 +1,6 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(my_tiles::screen(&urls, &[], &[], NOW))"
+expression: "checked(my_tiles::screen(&c, &[], &[], Some(30), NOW))"
 ---
 {
   "bui": "1.7",
@@ -10,53 +10,24 @@ expression: "checked(my_tiles::screen(&urls, &[], &[], NOW))"
   "presentation": "push",
   "refresh": {
     "keys": [
-      "my_tiles"
+      "my_tiles",
+      "wallet"
     ]
   },
   "body": [
     {
-      "type": "section",
-      "title": "On the wall",
-      "children": [
-        {
-          "type": "list",
-          "rows": [],
-          "empty": {
-            "type": "empty_state",
-            "icon": "grid",
-            "title": "No tiles yet",
-            "message": "Pick an empty tile on the wall and buy it."
-          }
+      "type": "empty_state",
+      "icon": "grid",
+      "title": "Nothing up yet",
+      "message": "You have 30 coins. That’s one tile for 30 days.",
+      "button": {
+        "label": "Find a free tile",
+        "style": "primary",
+        "action": {
+          "type": "navigate",
+          "route": "/new"
         }
-      ]
-    },
-    {
-      "type": "section",
-      "title": "Archived ads",
-      "children": [
-        {
-          "type": "list",
-          "rows": [],
-          "empty": {
-            "type": "empty_state",
-            "icon": "image",
-            "title": "Nothing archived",
-            "message": "Ads of tiles that have reset wait here to be used again."
-          }
-        }
-      ]
-    }
-  ],
-  "footer": [
-    {
-      "type": "button",
-      "label": "My ads",
-      "style": "secondary",
-      "action": {
-        "type": "navigate",
-        "route": "/content/mine/tiles.ad"
-      },
-      "icon": "image"
+      }
     }
   ]
 }

@@ -430,10 +430,12 @@ pub enum RowLeading {
     Icon {
         icon: Icon,
     },
-    /// A small square picture.
+    /// A small square picture. `large`: the row is about it (BUI 1.7: ignored by older clients).
     Image {
         url: String,
         alt: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        large: bool,
     },
     Avatar {
         name: String,
@@ -495,6 +497,9 @@ pub struct Card {
     pub children: Vec<Component>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<Action>,
+    /// An edge in this colour around a card that needs somebody. BUI 1.7: ignored by older clients.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tone: Option<Tone>,
 }
 
 // --- Content ----------------------------------------------------------------------------------

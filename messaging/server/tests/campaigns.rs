@@ -708,3 +708,51 @@ async fn composing_checks_what_it_is_given(pool: PgPool) {
     let v: Value = serde_json::from_slice(&b).unwrap();
     assert_eq!(v["code"], "forbidden", "{v}");
 }
+
+/// `to_role` (ADR-0066): an app asks for "whoever has this role", and messaging finds them.
+#[sqlx::test(migrations = false)]
+async fn a_request_to_a_role_reaches_everyone_who_has_it(pool: PgPool) {
+    let w = world(&pool, "").await;
+    let second = w.add(person(
+        "b@example.com",
+        true,
+        &["member", "admin"],
+        "sign_in",
+    ));
+    w.add(person("c@example.com", true, &["member"], "sign_in"));
+    let publisher = bus::Publisher::new("store", w.state.config.limits.bus.clone());
+    let ask = async |role: &str| {
+        let params = json!({
+            "person": Uuid::now_v7(),
+            "request_url": "https://baldosa.app/admin/store/wallet/requests/1",
+        });
+        let req = messaging_client::MessageRequest::to_role(
+            "store.coins-asked",
+            role,
+            params.as_object().unwrap().clone(),
+        );
+        let mut conn = pool.acquire().await.unwrap();
+        publisher
+            .publish(&mut conn, messaging_client::request("store", &req))
+            .await
+            .unwrap();
+        w.drain().await;
+    };
+    ask("admin").await;
+    let mut to: Vec<Uuid> =
+        sqlx::query_scalar("SELECT user_id FROM messages WHERE template = 'store.coins-asked'")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    to.sort_unstable();
+    let mut want = vec![w.admin, second];
+    want.sort_unstable();
+    assert_eq!(to, want);
+    // Nobody has it: skipped, not an error.
+    ask("keeper").await;
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM messages")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 2);
+}

@@ -39,10 +39,14 @@ http://baldosa.app {
 		import cms_content /tiles tiles 127.0.0.1:8082 127.0.0.1:8084
 		import messaging_inbox /tiles tiles 127.0.0.1:8082 127.0.0.1:8088
 		import stats_screens /tiles tiles 127.0.0.1:8082 127.0.0.1:8093
+		import coins_screens /tiles tiles 127.0.0.1:8082 127.0.0.1:8085
 		import authed_api /tiles/api tiles 127.0.0.1:8082 127.0.0.1:8080
 		# The front door is the wall. Not permanent: browsers would remember it for good.
 		redir / /tiles/ 302
 		redir /tiles /tiles/ 308
+		# Short links for coins: baldosa.app/code/SPRING30 opens the code in Baldosa (ADR-0066).
+		@code path_regexp code ^/code/([A-Za-z0-9-]+)/?$
+		redir @code /tiles/code/{re.code.1} 302
 		handle_path /tiles/* {
 			import spa /srv/www/tiles/current
 		}

@@ -39,7 +39,7 @@ import { AuthController } from './auth';
 import { Covers, type ReportCover } from './covers';
 import { deviceDrafts } from './hang/draft';
 import { HangFlow, type HangRules, type HangState } from './hang/flow';
-import { isPriceOf, lightFor, upTile } from './light';
+import { isPriceOf, lightFor, newPictureTile, upTile } from './light';
 import { setWelcomed, WELCOME_TICK_MS, WelcomeClock, welcomed } from './welcome-clock';
 import {
   Navigator,
@@ -89,7 +89,10 @@ export const IMPLEMENTED_ISLANDS = [
 export type TabId = 'wall' | 'tiles' | 'wallet' | 'profile' | 'sign_in';
 
 export const MY_TILES_ROUTE = '/me/tiles';
-export const WALLET_ROUTE = '/wallet';
+/** The store's coins screens, mounted in Baldosa by the gateway (ADR-0066). */
+export const COINS_ROUTE = '/coins';
+/** A free tile for a picture (`my_tiles::NEW_TILE_ROUTE` on the server), wherever the wall is. */
+const NEW_TILE_ROUTE = '/new';
 /** Messaging's inbox, mounted in Baldosa by the gateway (`messaging_inbox`, messaging/docs/messaging.md §8). */
 export const INBOX_ROUTE = '/inbox';
 export const PROFILE_ROUTE = '/me';
@@ -99,7 +102,7 @@ const WELCOME_ROUTE = '/pages/blocks/welcome';
 /** The tab a top-level screen belongs to. */
 const TAB_OF_ROUTE: Readonly<Record<string, TabId>> = {
   [MY_TILES_ROUTE]: 'tiles',
-  [WALLET_ROUTE]: 'wallet',
+  [COINS_ROUTE]: 'wallet',
   [INBOX_ROUTE]: 'profile',
   [PROFILE_ROUTE]: 'profile',
   '/sign-in': 'sign_in',
@@ -442,6 +445,7 @@ export class ShellController {
         location.assign(signInHref(authUrls(config).signInUrl, withBase(route)));
       },
       ...(local ? { local } : {}),
+      takeRoute: (route) => this.takeRoute(route),
       loadTile: async (tile) => {
         const wall = this.wall;
         const info = wall ? await wall.tileAt(tile, TILE_CHUNK_WAIT_MS) : null;
@@ -651,11 +655,34 @@ export class ShellController {
     this.navigator?.syncFromLocation();
   }
 
+  /** A new picture starts on the device (ADR-0063), wherever a screen asks for one. */
+  private takeRoute(route: string): boolean {
+    if (route === NEW_TILE_ROUTE) {
+      this.startHanging();
+      return true;
+    }
+    const tile = newPictureTile(route);
+    if (!tile || !this.hang) return false;
+    this.navigator?.closeAll();
+    this.wall?.select(null, false);
+    return this.hang.start(tile);
+  }
+
+  /** Whoever has saved pictures chooses among them first, and has no draft to finish. */
+  private chooseSaved(tile: Tile | null): boolean {
+    if (!this.snapshot.me?.saved_pictures || this.hang?.current.draft) return false;
+    const at = tile ?? this.wall?.findFree(null) ?? null;
+    if (!at) return false;
+    void this.navigator?.navigate(`/rent/${at.x}/${at.y}`, null);
+    return true;
+  }
+
   /** Puts a picture on `tile`, or on a free one nearby; says so when there is none. */
   startHanging(tile: Tile | null = null): void {
     this.closeWelcome();
     this.navigator?.closeAll();
     this.wall?.select(null, false);
+    if (this.chooseSaved(tile)) return;
     if (!this.hang?.start(tile))
       this.ports.toast({
         text: 'No free tile around here. Move the wall a little.',
@@ -844,6 +871,7 @@ export class ShellController {
     const { step, draft } = this.hang?.current ?? NO_HANG;
     if (step && step.at !== 'free') return;
     if (draft && draft.leftAt !== null) return;
+    if (this.chooseSaved(tile)) return;
     this.hang?.start(tile);
   }
 

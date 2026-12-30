@@ -333,6 +333,7 @@ topic   tiles.messaging.request          (the prefix is the asking app)
 key     tiles:0193…                      (the app and the first recipient)
 payload { "template": "tiles.rental-expiring",
           "to": ["0193…"],               // 1 … limits.messaging.recipients_per_request user ids
+                                         // or "to_role": "admin": whoever has the role (ADR-0066)
           "params": { "x": 12, "y": 40, "ends_at": "…", "tile_url": "…" },
           "correlation_id": "0193…",     // optional: the app's story (the rental)
           "send_at": null }              // optional: a time, at most limits.messaging.max_delay_days ahead
@@ -344,12 +345,13 @@ payload { "template": "tiles.rental-expiring",
   `(app, key, user)` again answers the same message ids and does nothing.
 - It inserts one `messages` row per recipient and publishes `messaging.message.requested` for each (key =
   user id, so one person's messages are planned in order; `available_at = send_at`). Nothing is checked
-  against the person here (that is plan time), so a request never needs identity.
+  against the person here (that is plan time), so a request needs identity only for `to_role`.
 - A refusal (`unknown_template`, `template_not_allowed`, `invalid_params` with one sentence per problem,
   `params_too_large`, `bad_recipients`, `send_at_too_late`, an app not in `[apps]`) is a **dead delivery**
-  with the reason, in the bus admin; a database error is retried. Repeated recipients count once.
+  with the reason, in the bus admin; a database error is retried. Repeated recipients count once. With `to_role` instead of `to`,
+  identity is asked who has the role when the request is taken; nobody is a skipped delivery, identity away a retried one.
   Messaging's own messages (invitations, app `messaging`) go through the same code (`requests::accept`).
-- The key is `<app>:<first recipient>`, so a dead request blocks only that app's later requests for that
+- The key of a request to a role is its own (`<app>:role:<role>:<correlation>`). Otherwise the key is `<app>:<first recipient>`, so a dead request blocks only that app's later requests for that
   person, until the admin replays or skips it.
 
 **`messaging-client`** (`messaging/client`, a path dependency like `bus`) holds the wire types
@@ -831,7 +833,7 @@ The first apps ask messaging for messages, through `messaging-client` on their o
    ([Coins §6](../../tiles/docs/coins-and-rentals.md#6-rental-lifecycle)). Links always point at the public site
    (`[messaging] links_base_url`, `https://baldosa.app/tiles`), since messaging takes `https` links on
    its own origin only, whatever Baldosa's `web_base_url` is in development.
-2. **`store.receipt`** (transactional; inbox and email): `product`, `amount` (formatted in the currency
+2. **`store.coins-asked`**, **`store.coins-given`**, **`store.coins-declined`** (2026-12-30, ADR-0066) came later. **`store.receipt`** (transactional; inbox and email): `product`, `amount` (formatted in the currency
    charged: "£4.50", "120 coins"), `paid_at`, `order_number` (the short number the order page shows) and
    `order_url` (`{public_url}/orders/{id}`: the order page is the receipt and links the invoice). The
    store's `receipt` subscription on `order.paid` publishes it in its delivery's transaction, so money and

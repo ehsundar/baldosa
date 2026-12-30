@@ -236,6 +236,7 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 | `tiles.tile-images.render` | Baldosa (CMS link on): a new picture, or one back after moderation | `tiles.tile-images-render` |
 | `tiles.media.cleanup` | Baldosa's schedule `media-cleanup` (daily) | `tiles.media-cleanup` |
 | `tiles.idempotency.sweep` | Baldosa's schedule | `tiles.idempotency-sweep` |
+| `store.coins.asked`, `store.coins.answered` | store, when somebody asks for coins and when that is answered ([Store §7](../../store/docs/store.md#7-the-wallet)): `request_id`, and `app` or `given`; key = user id | nobody yet |
 | `tiles.grant.result` | Baldosa's answer to a `tiles.*` grant | `store.lines` (`*.grant.result`) |
 | `tiles.messaging.request` | Baldosa asks for a message (`messaging_client::request`) | `messaging.requests` (`*.messaging.request`) |
 | `todos.task-body.sync`, `todos.task-body.delete` | Tasks: a description to the CMS; the body of a deleted task | `todos.task-body-sync`, `todos.task-body-delete` |

@@ -254,7 +254,7 @@ async fn admin_screens_are_admin_only_and_valid(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NOT_FOUND, "over the cap");
     // /me links to the wallet for everyone and the admin area for admins.
     let me = get_screen(&app, "/me", &ana).await.body.to_string();
-    assert!(me.contains("\"/wallet\"") && !me.contains("\"/admin\""));
+    assert!(me.contains("\"/coins\"") && !me.contains("\"/admin\""));
     let me = get_screen(&app, "/me", &admin).await.body.to_string();
     assert!(me.contains("\"/admin\""));
     // Search navigates to the results in place.
@@ -325,6 +325,6 @@ async fn config_carries_pricing(pool: PgPool) {
     )
     .await;
     assert_eq!(r.body["pricing"]["coins_per_day"], 1);
-    assert_eq!(r.body["pricing"]["durations_days"], json!([7, 30, 60]));
+    assert_eq!(r.body["pricing"]["durations_days"], json!([7, 14, 30]));
     assert_eq!(r.body["pricing"]["grace_days"], 3);
 }

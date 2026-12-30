@@ -696,7 +696,7 @@ async fn buying_and_extending_with_passes_uses_each_exactly_once(pool: PgPool) {
         r.body["toast"]["text"]
             .as_str()
             .unwrap()
-            .contains("with a tile pass")
+            .contains("The tile is yours until")
     );
     let again = action_keyed(&app, "rental.create", &ana, &key, body).await;
     assert_eq!(again.body, r.body);

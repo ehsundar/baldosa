@@ -6,8 +6,12 @@ expression: "checked(rent::screen(&config(), &view(Availability::Free, None, 1_2
   "bui": "1.7",
   "id": "rent",
   "route": "/rent/3/-4",
-  "title": "Tile 3, -4",
-  "presentation": "push",
+  "title": "Put up a picture",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
   "refresh": {
     "keys": [
       "tile:3:-4",
@@ -17,129 +21,164 @@ expression: "checked(rent::screen(&config(), &view(Availability::Free, None, 1_2
   },
   "body": [
     {
-      "type": "key_value",
-      "items": [
-        {
-          "label": "Tile",
-          "value": {
-            "type": "text",
-            "value": "3, -4"
-          }
-        },
-        {
-          "label": "Your balance",
-          "value": {
-            "type": "coins",
-            "value": 1200
-          }
-        }
-      ]
-    },
-    {
-      "type": "section",
-      "title": "Buy",
+      "type": "form",
+      "id": "rent",
       "children": [
         {
-          "type": "form",
-          "id": "rent",
-          "children": [
+          "type": "choice",
+          "name": "listing_id",
+          "label": "Which picture",
+          "options": [
             {
-              "type": "choice",
-              "name": "days",
-              "label": "How long",
-              "options": [
-                {
-                  "value": "7",
-                  "label": "7 days · resets on 8 Dec 2026",
-                  "detail": "7 coins"
-                },
-                {
-                  "value": "30",
-                  "label": "30 days · resets on 31 Dec 2026",
-                  "detail": "30 coins"
-                },
-                {
-                  "value": "60",
-                  "label": "60 days · resets on 30 Jan 2027",
-                  "detail": "60 coins"
-                }
-              ],
-              "style": "list",
-              "value": "7",
-              "required": true
-            },
-            {
-              "type": "hidden",
-              "name": "x",
-              "value": 3
-            },
-            {
-              "type": "hidden",
-              "name": "y",
-              "value": -4
-            },
-            {
-              "type": "choice",
-              "name": "listing_id",
-              "label": "Show on the tile",
-              "options": [
-                {
-                  "value": "",
-                  "label": "Choose after buying",
-                  "detail": "Pick an ad or make a new one"
-                },
-                {
-                  "value": "01930000-0000-7000-8000-0000000001f5",
-                  "label": "Old studio"
-                },
-                {
-                  "value": "01930000-0000-7000-8000-0000000001f6",
-                  "label": "Choir",
-                  "detail": "Hidden by a moderator"
-                }
-              ],
-              "style": "menu",
-              "value": ""
+              "value": "01930000-0000-7000-8000-0000000001f5",
+              "label": "Old studio",
+              "image": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-000000000259/256.webp"
             }
           ],
-          "submit": {
-            "type": "submit",
-            "action_id": "rental.create"
-          }
+          "style": "pictures",
+          "value": "01930000-0000-7000-8000-0000000001f5",
+          "required": true
+        },
+        {
+          "type": "button",
+          "label": "Choose a new picture",
+          "style": "secondary",
+          "action": {
+            "type": "navigate",
+            "route": "/content/new/tiles.ad?then=rental.choose_ad&x=3&y=-4"
+          },
+          "icon": "image"
+        },
+        {
+          "type": "hidden",
+          "name": "x",
+          "value": 3
+        },
+        {
+          "type": "hidden",
+          "name": "y",
+          "value": -4
+        },
+        {
+          "type": "choice",
+          "name": "days",
+          "label": "How long",
+          "options": [
+            {
+              "value": "7",
+              "label": "7 days",
+              "detail": "7 coins",
+              "shows": [
+                {
+                  "type": "key_value",
+                  "items": [
+                    {
+                      "label": "Comes down",
+                      "value": {
+                        "type": "text",
+                        "value": "Tue 8 December"
+                      }
+                    },
+                    {
+                      "label": "Coins left after",
+                      "value": {
+                        "type": "text",
+                        "value": "1193"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "label": "Light it for 7 coins",
+                  "style": "primary",
+                  "action": {
+                    "type": "submit",
+                    "action_id": "rental.create"
+                  }
+                }
+              ]
+            },
+            {
+              "value": "14",
+              "label": "14 days",
+              "detail": "14 coins",
+              "shows": [
+                {
+                  "type": "key_value",
+                  "items": [
+                    {
+                      "label": "Comes down",
+                      "value": {
+                        "type": "text",
+                        "value": "Tue 15 December"
+                      }
+                    },
+                    {
+                      "label": "Coins left after",
+                      "value": {
+                        "type": "text",
+                        "value": "1186"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "label": "Light it for 14 coins",
+                  "style": "primary",
+                  "action": {
+                    "type": "submit",
+                    "action_id": "rental.create"
+                  }
+                }
+              ]
+            },
+            {
+              "value": "30",
+              "label": "30 days",
+              "detail": "30 coins",
+              "shows": [
+                {
+                  "type": "key_value",
+                  "items": [
+                    {
+                      "label": "Comes down",
+                      "value": {
+                        "type": "text",
+                        "value": "Thu 31 December"
+                      }
+                    },
+                    {
+                      "label": "Coins left after",
+                      "value": {
+                        "type": "text",
+                        "value": "1170"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "label": "Light it for 30 coins",
+                  "style": "primary",
+                  "action": {
+                    "type": "submit",
+                    "action_id": "rental.create"
+                  }
+                }
+              ]
+            }
+          ],
+          "style": "segmented",
+          "value": "30",
+          "required": true
         }
-      ]
-    },
-    {
-      "type": "text",
-      "text": "You pay now and the tile is yours at once. On its reset date it leaves the wall; you then have 3 days to extend before anyone else can buy it. Coins are not refunded.",
-      "style": "caption",
-      "tone": "secondary"
-    },
-    {
-      "type": "embed",
-      "id": "cms-blocks-why-a-tile",
-      "route": "/pages/blocks/why-a-tile",
-      "fallback": {
-        "type": "link",
-        "label": "What a listing gets you",
-        "action": {
-          "type": "navigate",
-          "route": "/pages/listing/features"
-        }
-      }
-    }
-  ],
-  "footer": [
-    {
-      "type": "button",
-      "label": "Buy",
-      "style": "primary",
-      "action": {
+      ],
+      "submit": {
         "type": "submit",
-        "action_id": "rental.create",
-        "form": "rent"
-      },
-      "icon": "coin"
+        "action_id": "rental.create"
+      }
     }
   ]
 }

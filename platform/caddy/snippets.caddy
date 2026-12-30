@@ -101,6 +101,22 @@
 	}
 }
 
+# A person's coins inside an app (ADR-0066, store/docs/store.md §7): the app's screen routes /coins and
+# /coins/… and its actions coins.* are answered by the store under /v1/mounts/<app>/…, with the same identity
+# as the app's API. Import it before the app's authed_api.
+#   import coins_screens <app path> <app id> <identity internal> <store upstream>
+(coins_screens) {
+	@coins_{args[1]} path {args[0]}/api/v1/ui/screens/coins {args[0]}/api/v1/ui/screens/coins/* {args[0]}/api/v1/ui/actions/coins.*
+	handle @coins_{args[1]} {
+		forward_auth {args[2]} {
+			uri /verify?app={args[1]}
+			copy_headers X-Auth-User-Id X-Auth-Session-Id X-Auth-Email X-Auth-Name X-Auth-Picture X-Auth-Permissions
+		}
+		uri replace {args[0]}/api/v1/ /v1/mounts/{args[1]}/ 1
+		reverse_proxy {args[3]}
+	}
+}
+
 # Messaging's public, signed-out routes (messaging/docs/messaging.md §6, §7.2): provider webhooks
 # (/messaging/hooks/<connector>, the provider's signature is the check) and unsubscribe links
 # (/messaging/u/<token>, the token is the check). Messaging sees /hooks/… and /u/….

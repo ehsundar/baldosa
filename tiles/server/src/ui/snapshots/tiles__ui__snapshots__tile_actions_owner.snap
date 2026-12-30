@@ -1,6 +1,6 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(tile::actions_screen(3, -4, occupant(u.user_id), Some(&u), None,\nNone))"
+expression: "checked(tile::actions_screen(3, -4, occupant(u.user_id), Some(&u), None, None,\nNone))"
 ---
 {
   "bui": "1.7",
@@ -15,39 +15,5 @@ expression: "checked(tile::actions_screen(3, -4, occupant(u.user_id), Some(&u), 
     "keys": [
       "tile:3:-4"
     ]
-  },
-  "toolbar": [
-    {
-      "type": "icon_button",
-      "icon": "edit",
-      "label": "Edit ad",
-      "action": {
-        "type": "navigate",
-        "route": "/content/documents/01930000-0000-7000-8000-0000000001f4/edit"
-      }
-    }
-  ],
-  "body": [
-    {
-      "type": "embed",
-      "route": "/stats/tiles/01930000-0000-7000-8000-0000000001f4",
-      "fallback": {
-        "type": "text",
-        "text": "How often it was opened can't be shown right now.",
-        "style": "caption",
-        "tone": "secondary"
-      }
-    }
-  ],
-  "footer": [
-    {
-      "type": "button",
-      "label": "Extend",
-      "style": "primary",
-      "action": {
-        "type": "navigate",
-        "route": "/rent/3/-4"
-      }
-    }
-  ]
+  }
 }

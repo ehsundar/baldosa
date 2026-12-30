@@ -26,7 +26,7 @@ expression: "s.for_client(&Capabilities::baseline())"
     },
     {
       "type": "text",
-      "text": "Sign in to buy tiles, edit your listings and see your wallet. Browsing the wall needs no account.",
+      "text": "Your tiles and coins are kept under your name. Looking around needs no account.",
       "style": "body",
       "tone": "default"
     },

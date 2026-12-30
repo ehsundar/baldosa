@@ -1,0 +1,62 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(my_tiles::screen(&config(), &tiles[..1], &[], None, late))"
+---
+{
+  "bui": "1.7",
+  "id": "my_tiles",
+  "route": "/me/tiles",
+  "title": "My tiles",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "my_tiles",
+      "wallet"
+    ]
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "On the wall",
+      "children": [
+        {
+          "type": "card",
+          "children": [
+            {
+              "type": "row",
+              "title": "Ana's bakery",
+              "subtitle": "Comes down tomorrow",
+              "leading": {
+                "type": "image",
+                "url": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-000000000258/256.webp",
+                "alt": "",
+                "large": true
+              },
+              "action": {
+                "type": "navigate",
+                "route": "/tile/3/-4"
+              }
+            },
+            {
+              "type": "squares",
+              "label": "Comes down tomorrow",
+              "style": "line",
+              "value": 1,
+              "total": 30
+            },
+            {
+              "type": "button",
+              "label": "Keep it up",
+              "style": "primary",
+              "action": {
+                "type": "navigate",
+                "route": "/rent/3/-4"
+              }
+            }
+          ],
+          "tone": "danger"
+        }
+      ]
+    }
+  ]
+}

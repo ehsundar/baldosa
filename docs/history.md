@@ -6,6 +6,14 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## The new look, slice 3: your tiles and coins — 2026-12-30 (v0.1.32)
+
+*My tiles* shows each picture with its days as light, and a tile that ends soon stands out. A tile can be lit for any number of days, and be taken down
+([ADR-0065](adr/0065-any-number-of-days-and-taking-a-tile-down.md)). The coins screens live inside the wall now, codes have links, and somebody without coins can ask for some:
+an admin gets a message, answers, and the person hears back ([ADR-0066](adr/0066-coins-inside-an-app-and-asking-for-them.md)). Walked in a browser at phone and desktop size, from
+asking to the coins arriving. The review found that a message to the admin could get stuck and carried what people wrote; it now says only who asked. Not tried: real phones,
+whether the emails arrive.
+
 ## Stats — 2026-12-30 (v0.1.31)
 
 An app of its own counts what happens on the wall ([ADR-0064](adr/0064-stats-count-from-the-bus.md)): the web app sends its events in batches, each goes on the bus under

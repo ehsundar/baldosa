@@ -11,6 +11,8 @@
 //! | `admin.wallet.grant` | `user_id`, `amount`, `memo` | coins from the mint, with a memo |
 //! | `admin.voucher.create` | `code?`, `amount`, `max_redemptions`, `days?`, `note` | a voucher |
 //! | `admin.voucher.disable` | `id` | disables a voucher |
+//! | `admin.request.give` | `id`, `amount`, `note?` | answers "Ask for coins" with coins |
+//! | `admin.request.decline` | `id`, `note?` | answers it without |
 
 use bui::{Action, ActionResult, Params, Presentation, Tone};
 
@@ -26,12 +28,12 @@ use crate::{
     },
     ui::{Ctx, boolean, id, int, text},
     wallet::{
-        self, WalletError,
+        self, WalletError, requests,
         vouchers::{self, NewVoucher, VoucherError},
     },
 };
 
-const ACTIONS: [&str; 10] = [
+const ACTIONS: [&str; 12] = [
     "admin.order.refund",
     "admin.plan.save",
     "admin.product.save",
@@ -42,6 +44,8 @@ const ACTIONS: [&str; 10] = [
     "admin.wallet.grant",
     "admin.voucher.create",
     "admin.voucher.disable",
+    "admin.request.give",
+    "admin.request.decline",
 ];
 
 pub fn exists(action_id: &str) -> bool {
@@ -283,6 +287,34 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
             let v = id(&p, "id")?;
             vouchers::disable(ctx.db(), actor, v).await?;
             Ok(done("Voucher disabled."))
+        }
+        "admin.request.give" | "admin.request.decline" => {
+            let amount = match action_id {
+                "admin.request.give" => {
+                    let offered = &ctx.config().coins.request_amounts;
+                    Some(
+                        int(&p, "amount")
+                            .filter(|n| offered.contains(n))
+                            .ok_or_else(|| invalid("amount", "Choose how many."))?,
+                    )
+                }
+                _ => None,
+            };
+            requests::answer(
+                ctx.db(),
+                &ctx.state.publisher,
+                ctx.config(),
+                user,
+                id(&p, "id")?,
+                amount,
+                &text(&p, "note"),
+            )
+            .await
+            .map_err(crate::ui::coins::request_error)?;
+            Ok(done(match amount {
+                Some(n) => format!("Gave {}. They get an email.", currency::format(COIN, n)),
+                None => "Answered. They get an email.".to_owned(),
+            }))
         }
         _ => Err(ApiError::NotFound.into()),
     }

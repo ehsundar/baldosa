@@ -1,0 +1,55 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(my_tiles::screen(&c, &[], &[], Some(0), NOW))"
+---
+{
+  "bui": "1.7",
+  "id": "my_tiles",
+  "route": "/me/tiles",
+  "title": "My tiles",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "my_tiles",
+      "wallet"
+    ]
+  },
+  "body": [
+    {
+      "type": "empty_state",
+      "icon": "grid",
+      "title": "Nothing up yet",
+      "message": "Your coins are used up. Here’s how to get more."
+    },
+    {
+      "type": "section",
+      "children": [
+        {
+          "type": "row",
+          "title": "Enter a code",
+          "leading": {
+            "type": "icon",
+            "icon": "ticket"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/coins/code"
+          }
+        },
+        {
+          "type": "row",
+          "title": "Ask for coins",
+          "subtitle": "A real person reads it",
+          "leading": {
+            "type": "icon",
+            "icon": "mail"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/coins/ask"
+          }
+        }
+      ]
+    }
+  ]
+}

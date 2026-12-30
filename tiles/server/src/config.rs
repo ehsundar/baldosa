@@ -1051,7 +1051,7 @@ mod tests {
     fn pricing_and_coin_settings_are_validated() {
         let c = Config::defaults().unwrap();
         assert_eq!(c.pricing.coins_per_day, 1);
-        assert_eq!(c.pricing.durations_days, [7, 30, 60]);
+        assert_eq!(c.pricing.durations_days, [7, 14, 30]);
         assert_eq!(c.limits.rentals.max_paid_ahead_days, 60);
         assert_eq!(c.coins.welcome_bonus, 30);
         let broken: [fn(&mut Config); 12] = [

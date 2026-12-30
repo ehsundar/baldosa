@@ -80,6 +80,21 @@ describe('tile sheet', () => {
     ]);
   });
 
+  it("replaces the body on one's own tile, and leaves Edit to the footer", () => {
+    const edit = {
+      type: 'button',
+      label: 'Edit ad',
+      action: { type: 'navigate', route: '/content/documents/d1/edit' },
+    } as const;
+    const own: Screen = { ...part, id: 'own_tile', body: [{ type: 'text', text: 'Yours' }] };
+    const merged = mergePart(
+      { ...publicTile, toolbar: [...(publicTile.toolbar ?? []), edit] },
+      own,
+    );
+    expect(merged.body).toEqual(own.body);
+    expect(merged.toolbar).toEqual(mergePart(publicTile, own).toolbar);
+  });
+
   it("loads an occupied tile's ad from the CMS, and the actions only when signed in", async () => {
     const adView: Screen = {
       bui: '1.0',

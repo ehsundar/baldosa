@@ -8,7 +8,7 @@ again, and nothing secret goes here, because the repository is public.
 
 ## Doing
 
-- **B-43** · stats · a stats app on the bus: events from the apps in batches, a topic for each kind, totals, and "How it's going" for the admin; people see how often their own tile was opened and its link followed. Built and committed with its docs ([Stats](../stats/docs/stats.md)); left: the `reviewer` agent, the release, then on the VM `add-app.sh stats`, then `stats` in `[serve] apps` and its sections in `production.toml` (with `trust_cf_connecting_ip = true`, or visitors have no rate limit) with `just deploy-config` (that order)
+- **B-47** · all · the new app design, slices 4 and 5: help and emails (with B-34), then admin and wide screens
 
 ## Waiting on the owner
 
@@ -29,20 +29,18 @@ again, and nothing secret goes here, because the repository is public.
 
 ## Next
 
-- **B-46** · tiles, store, bui · the new app design, slice 3: your tiles and coins, with days as squares, and asking for coins
 - **B-13** · tiles, identity · the missing rate limits are enforced, before sign-up is advertised
 - **B-14** · web · Tasks, CMS, store, admin and mosaic's website have tests for what they decide themselves, starting with the CMS
 - **B-15** · todos · task descriptions use the new editor ([ADR-0062](adr/0062-one-editor-in-bui.md))
 - **B-16** · platform · the device's tests also run in the release on GitHub, not only in `just ci`
+- **B-41** · tiles · the screen of a taken tile offers a free one nearby (on the wall it now looks taken)
 
 ## Later
 
-- **B-47** · all · the new app design, slices 4 and 5: help and emails (with B-34), then admin and wide screens
 - **B-34** · messaging · emails and the unsubscribe page get the dark and gold look
 - **B-35** · store, tiles · after the demo: passes and prices are shown again (`store/catalogue.json`, `store.offer_passes`)
 - **B-36** · cms · someone without a name shows as "A member" under their ad; Baldosa shows the email's first part
 - **B-37** · tiles · the test `concurrent_publishers_never_rewrite_or_regress` failed once under load, and passed every time since
-- **B-41** · tiles · the screen of a taken tile offers a free one nearby (on the wall it now looks taken)
 - **B-17** · todos, mosaic · notifications for tasks that are due
 - **B-18** · mosaic · an admin section for firmware and devices
 - **B-19** · mosaic · review and signatures for apps by other people

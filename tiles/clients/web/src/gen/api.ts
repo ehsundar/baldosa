@@ -239,6 +239,8 @@ export interface components {
              * @description The member's coins; `null` while the wallet cannot be read.
              */
             coins?: number | null;
+            /** @description They have pictures that are not on the wall: a free tile leads to those instead of the picker. */
+            saved_pictures: boolean;
             /** @description One of their tiles comes down within `limits.rentals.warn_days`, or is being held for them. */
             tiles_need_you: boolean;
         };

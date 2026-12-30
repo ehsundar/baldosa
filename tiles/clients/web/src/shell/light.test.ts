@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HangState } from './hang/flow';
 import type { Draft } from './hang/draft';
-import { isPriceOf, lightFor, upTile } from './light';
+import { isPriceOf, lightFor, newPictureTile, upTile } from './light';
 
 const tile = { x: 3, y: -4 };
 const draft: Draft = {
@@ -55,5 +55,13 @@ describe('the light on the wall', () => {
   it('leaves the wall alone otherwise', () => {
     expect(lightFor(none, null, free)).toBeNull();
     expect(lightFor({ ...none, draft }, '/me/tiles', free)).toBeNull();
+  });
+
+  it('knows which tile a new picture is for', () => {
+    const form = '/content/new/tiles.ad?then=rental.choose_ad&x=3&y=-4';
+    expect(newPictureTile(form)).toEqual({ x: 3, y: -4 });
+    expect(newPictureTile('/content/new/tiles.ad?then=rental.attach_ad&rental_id=r')).toBeNull();
+    expect(newPictureTile('/content/new/tiles.ad?then=rental.choose_ad')).toBeNull();
+    expect(newPictureTile('/me/tiles')).toBeNull();
   });
 });

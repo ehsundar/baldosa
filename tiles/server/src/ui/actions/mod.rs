@@ -88,6 +88,16 @@ pub static ROUTES: &[ActionRoute] = &[
         run: rental::renew,
     },
     ActionRoute {
+        id: "rental.choose_tile",
+        access: Access::Member,
+        run: rental::choose_tile,
+    },
+    ActionRoute {
+        id: "rental.take_down",
+        access: Access::Member,
+        run: rental::take_down,
+    },
+    ActionRoute {
         id: "rental.choose_ad",
         access: Access::Member,
         run: ad::choose,

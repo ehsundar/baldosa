@@ -253,6 +253,7 @@ fn pictures_as_list(p: &Pictures) -> Component {
                 leading: Some(RowLeading::Image {
                     url: i.image.clone(),
                     alt: String::new(),
+                    large: false,
                 }),
                 action: Some(i.action.clone()),
                 ..Row::default()

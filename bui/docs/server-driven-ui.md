@@ -169,7 +169,7 @@ The exact props of every component are in `bui/contracts/bui.schema.json`; the t
 | Type | Purpose | iOS (SwiftUI) | Web |
 |---|---|---|---|
 | `vstack` / `hstack` | Stack children; `spacing`: `none·xs·s·m·l·xl` (default `m`); cross-axis `align`: `start·centre·end` (default `start`); `hstack.wrap` (BUI 1.3): children flow onto new lines | `VStack` / `HStack` (a flow layout with `wrap`) | flexbox; every `hstack` wraps |
-| `section` | Optional `title`, `children`, optional `footer` text | `Section` in `Form`/`List` | `<section>` with heading |
+| `section` | Optional `title`, `children`, optional `footer` text | `Section` in `Form`/`List` | `<section>` with heading; a box, unless it holds only cards |
 | `list` | `rows` (row objects **without** `type`), optional `next` page route, `placeholder_rows`, `empty` component | `List` / `LazyVStack` | `<ul>` + IntersectionObserver |
 | `row` | `leading` (`icon` · `image` · `avatar` · `colour`), `title`, `subtitle`, `trailing` (`text` · `value` · `badge`), `action`, `a11y_label`. A `navigate` action shows a chevron, `open_url` an external mark. Coin amounts in a trailing `value` are shown signed (`+300 coins`, `−120 coins`), as in a history | `LabeledContent` / `NavigationLink` | `<li>` with button semantics |
 | `spacer`, `divider` | Flexible space along the stack's axis; thin rule | `Spacer`, `Divider` | |
@@ -259,6 +259,7 @@ see them.
 | `day_chart` | 1.6 | `label`, `days[{label, value}]` (1 to 31, oldest first), `first` and `last` under its ends: a column of squares per day | a `text` with the label and the sum |
 | `choice.options[].shows`, `.image`, style `pictures` | 1.7 | `shows`: components under the options while that one is chosen, such as what it would do and its button (no inputs). `image`: the option's square picture, for style `pictures` (three to a line, the labels are their names) | the options alone (`pictures` as `menu`) and one button "Continue" with the action of the first button shown |
 | `pictures` | 1.7 | `items[{image, title, action}]`: square pictures with their names, three to a line | a `list` of rows with pictures |
+| `card.tone`, `row.leading` `image`'s `large` | 1.7 | An edge in a tone around a card that needs somebody; the row's picture larger, for a row that is about it | the props are ignored |
 
 **`progress` rules.** A `value` above `max` is drawn as full. A `ring` is a circle that fills clockwise from the
 top, with the `label` large in its middle and the `caption` small under it, inside the ring; a `bar` is

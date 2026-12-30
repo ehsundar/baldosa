@@ -7,6 +7,7 @@ pub mod check;
 pub mod holds;
 pub mod import;
 pub mod ledger;
+pub mod requests;
 pub mod vouchers;
 
 use serde_json::json;
@@ -146,6 +147,8 @@ pub struct HistoryRow {
     pub kind: String,
     pub memo: Option<String>,
     pub created_at: OffsetDateTime,
+    /// The code redeemed, for a voucher's coins (none for one that was imported).
+    pub voucher: Option<String>,
 }
 
 /// The member's balance and their newest `limit` postings.
@@ -157,10 +160,12 @@ pub async fn history(
     let balance = ledger::balance_of(db, user).await?;
     let rows = sqlx::query_as!(
         HistoryRow,
-        r#"SELECT p.amount, t.kind, t.memo, t.created_at
+        r#"SELECT p.amount, t.kind, t.memo, t.created_at, v.code AS "voucher?"
              FROM wallet_postings p
              JOIN wallet_accounts a ON a.id = p.account_id
              JOIN wallet_transfers t ON t.id = p.transfer_id
+             LEFT JOIN voucher_redemptions r ON r.transfer_id = t.id
+             LEFT JOIN vouchers v ON v.id = r.voucher_id
             WHERE a.user_id = $1
             ORDER BY p.id DESC
             LIMIT $2"#,

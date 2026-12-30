@@ -36,6 +36,18 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../templates/platform.notice.toml"),
     ),
     (
+        "store.coins-asked.toml",
+        include_str!("../../templates/store.coins-asked.toml"),
+    ),
+    (
+        "store.coins-declined.toml",
+        include_str!("../../templates/store.coins-declined.toml"),
+    ),
+    (
+        "store.coins-given.toml",
+        include_str!("../../templates/store.coins-given.toml"),
+    ),
+    (
         "store.receipt.toml",
         include_str!("../../templates/store.receipt.toml"),
     ),

@@ -41,8 +41,13 @@ pub fn app_of(topic: &str) -> Option<&str> {
 pub struct MessageRequest {
     /// `<app>.<name>`, e.g. `tiles.rental-expiring`.
     pub template: String,
-    /// Identity user ids (1 … `limits.messaging.recipients_per_request`).
+    /// Identity user ids (1 … `limits.messaging.recipients_per_request`); empty with `to_role`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub to: Vec<Uuid>,
+    /// Instead of `to`: everyone who has this role in identity when the request is taken (ADR-0066), so
+    /// an app can tell "whoever answers" without knowing who they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_role: Option<String>,
     /// The template's parameters by name.
     #[serde(default)]
     pub params: Map<String, Value>,
@@ -63,9 +68,22 @@ impl MessageRequest {
         Self {
             template: template.into(),
             to,
+            to_role: None,
             params,
             correlation_id: None,
             send_at: None,
+        }
+    }
+
+    /// To everyone who has `role` (see [`MessageRequest::to_role`]).
+    pub fn to_role(
+        template: impl Into<String>,
+        role: impl Into<String>,
+        params: Map<String, Value>,
+    ) -> Self {
+        Self {
+            to_role: Some(role.into()),
+            ..Self::new(template, Vec::new(), params)
         }
     }
 
@@ -117,12 +135,19 @@ pub fn send(app: &str, template: &str, user: Uuid, params: Value) -> bus::Messag
 
 /// A bus message from `app` for any request (several recipients, a correlation, a time). Its key is
 /// `<app>:<first recipient>`, so one app's requests for a person keep their order, and a refused one
-/// (dead until replayed) holds back only that app's.
+/// (dead until replayed) holds back only that app's. A request to a role has a key of its own.
 pub fn request(app: &str, req: &MessageRequest) -> bus::Message {
     let key = req
         .to
         .first()
         .map(|u| format!("{app}:{u}"))
+        .or_else(|| {
+            req.to_role.as_ref().map(|r| {
+                // No person whose order matters: a story of its own, so a refused one holds back no other.
+                let story = req.correlation_id.unwrap_or_else(Uuid::now_v7);
+                format!("{app}:role:{r}:{story}")
+            })
+        })
         .unwrap_or_default();
     let mut m = bus::Message::new(topic(app), json!(req)).key(key);
     if let Some(c) = req.correlation_id {

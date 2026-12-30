@@ -74,18 +74,21 @@ export function StackNode({ node }: { node: ComponentOf<'vstack'> | ComponentOf<
 
 export function SectionNode({ node }: { node: ComponentOf<'section'> }) {
   const inBox = useContext(InBox);
-  const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+  const children: readonly unknown[] = Array.isArray(node.children) ? node.children : [];
+  const hasChildren = children.length > 0;
+  // Cards are boxes already: a section of nothing else only gives them a title.
+  const boxed = !inBox && hasChildren && !children.every((c) => isObject(c) && c.type === 'card');
   return (
     <section className="flex flex-col gap-2">
       {typeof node.title === 'string' && <h2 className="text-small font-semibold">{node.title}</h2>}
       {hasChildren && (
-        <InBox.Provider value={true}>
+        <InBox.Provider value={inBox || boxed}>
           <div
             className={cn(
               'flex flex-col gap-4 text-card-foreground',
-              !inBox && 'overflow-hidden rounded-card bg-card p-4',
+              boxed && 'overflow-hidden rounded-card bg-card p-4',
             )}
-            data-raised={inBox ? undefined : ''}
+            data-raised={boxed ? '' : undefined}
           >
             <BuiChildren nodes={node.children} />
           </div>
@@ -111,7 +114,7 @@ function RowLeading({ row }: { row: RowData }) {
     case 'image': {
       const src = safeMediaUrl(l.url);
       return src ? (
-        <ItemMedia variant="image">
+        <ItemMedia variant="image" className={l.large === true ? 'size-19 rounded-lg' : ''}>
           <img src={src} alt={str(l.alt)} loading="lazy" />
         </ItemMedia>
       ) : null;
@@ -413,21 +416,36 @@ export function DividerNode() {
   return <Separator />;
 }
 
+/** A card that needs somebody has an edge. */
+const CARD_EDGE = {
+  neutral: '',
+  info: 'border-[1.5px] border-info',
+  positive: 'border-[1.5px] border-success',
+  warning: 'border-[1.5px] border-warning',
+  danger: 'border-[1.5px] border-destructive',
+} as const;
+
 export function CardNode({ node }: { node: ComponentOf<'card'> }) {
   const [run, busy] = useAction();
   const body = (
-    <CardContent className="flex flex-col gap-3">
-      <BuiChildren nodes={node.children} />
-    </CardContent>
+    <InBox.Provider value={true}>
+      <CardContent className="flex flex-col gap-4 px-4">
+        <BuiChildren nodes={node.children} />
+      </CardContent>
+    </InBox.Provider>
   );
-  if (!isObject(node.action)) return <Card className="py-4">{body}</Card>;
+  const edge = CARD_EDGE[enumOr(node.tone, TONES, 'neutral')];
+  if (!isObject(node.action)) return <Card className={cn('py-4', edge)}>{body}</Card>;
   const action = node.action;
   return (
     <Card
       role="button"
       tabIndex={0}
       aria-disabled={busy}
-      className="cursor-pointer py-4 focus-ring transition-colors hover:bg-[color-mix(in_srgb,var(--card),var(--foreground)_6%)]"
+      className={cn(
+        'cursor-pointer py-4 focus-ring transition-colors hover:bg-[color-mix(in_srgb,var(--card),var(--foreground)_6%)]',
+        edge,
+      )}
       onClick={() => void run(action)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {

@@ -53,6 +53,7 @@ pub async fn on_identity(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             Ok(Outcome::Done(None))
         }
         Event::Erased { user_id } => {
+            crate::wallet::requests::forget(ctx.tx(), user_id).await?;
             sqlx::query!("DELETE FROM people WHERE id = $1", user_id)
                 .execute(ctx.tx())
                 .await?;

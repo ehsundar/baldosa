@@ -65,7 +65,7 @@ price(days) = PRICE_PER_DAY × days            # v1: no discount(days) factor
 | Parameter | Default |
 |---|---|
 | `PRICE_PER_DAY` (`pricing.coins_per_day`) | 1 coin |
-| Durations offered (`pricing.durations_days`) | 7, 30, 60 days (each at most `limits.rentals.max_paid_ahead_days`) |
+| Durations offered (`pricing.durations_days`) | 7, 14, 30 days, and what the coins reach when that is less; any whole number of days is accepted ([ADR-0065](../../docs/adr/0065-any-number-of-days-and-taking-a-tile-down.md)) |
 | `discount` | none in v1: flat rate (decision log, product Q2/Q3); the option stays open |
 | Renewal grace (`pricing.grace_days`) | 3 days |
 
@@ -127,7 +127,7 @@ Implementation notes:
 - **Renewal** extends from the paid end while active; in the grace window it extends **from now**, so the
   renter does not pay for days the tile was off the wall. The new end may lie at most
   `limits.rentals.max_paid_ahead_days` (default 60) after now, and so may the end of a new purchase; the
-  buy and extend screens only offer durations that fit; durations must be in `pricing.durations_days` and at most
+  screens only offer lengths that fit and that the coins reach; the actions take any whole number of days, at most
   `limits.rentals.max_days`. Only the renter may renew; an expired rental cannot be renewed. Renewing from
   the grace window puts the tile back on the wall, so it is refused (`rental_limit`) when the member already
   has `limits.rentals.active_per_user` paid rentals running.
@@ -202,6 +202,10 @@ sequenceDiagram
   (`admin.wallet.resolve`).
 - **Insufficient funds** (`402`) is a field error on `days`, with the wallet's balance; the wallet
   unreachable is `wallet_unavailable` (nothing charged, nothing written).
+- **Taking a tile down** (`rental.take_down`, only its renter, also in the grace window): the rental becomes `cancelled`, the tile is
+  free at once, the picture goes to *Saved pictures*, and no coins come back ([ADR-0065](../../docs/adr/0065-any-number-of-days-and-taking-a-tile-down.md)).
+- **Coins screens** (`/coins`: balance, history, a code, asking for coins) are the store's, mounted in Baldosa
+  ([Store §7](../../store/docs/store.md#7-the-wallet)). A hold's memo is what the history says: "Glaze workshop, 30 days".
 - **Balances** on the wallet, rent and admin user screens come from `GET /internal/wallet/users/{id}`; the
   wallet screen links to `/store/wallet` for history and vouchers (web clients only).
 
@@ -219,10 +223,10 @@ Someone who has never had a tile gets a path of its own on a free tile, in this 
 4. `/up/{x}/{y}`: it is on the wall. The app turns the lights back up.
 
 A client without step 1 starts at `/rent/{x}/{y}`, which opens the CMS's new-ad form with `then=rental.choose_ad`, or offers an ad made before.
-Later tiles use step 1 as well, and then the ordinary screen of `/rent/{x}/{y}/with/{ad}` with a length to choose.
+Later tiles use step 1 as well (somebody with saved pictures chooses one of those or a new one, `/rent/{x}/{y}`), and then the ordinary screen of `/rent/{x}/{y}/with/{ad}` with a length to choose.
 
-The length is fixed, `pricing.first_tile_days` (30, which `coins.welcome_bonus` pays for; 0 turns the path off), and
-`rental.create` refuses another one. "First" is read from `rentals`, so nothing is stored for it. People
+The length is `pricing.first_tile_days` (30, which `coins.welcome_bonus` pays for; 0 turns the path off), or what the coins
+reach when that is less ("Not quite a month"); `rental.create` refuses a longer one. "First" is read from `rentals`, so nothing is stored for it. People
 holding a tile pass, and every later tile, get the ordinary screen.
 
 ## 7. Admin powers
@@ -248,7 +252,7 @@ contract in [../../store/docs/store-contract.md](../../store/docs/store-contract
 | `tiles.renewal_pass {days}` | extends one of the holder's tiles by **exactly** `days`, without coins |
 
 - `days` is 1..=`limits.store.pass_days_max` (60, at most `max_days` and `max_paid_ahead_days`). It need
-  not be one of `pricing.durations_days`: a pass is a product, not a price. A tile pass still obeys the
+  not be a length the screens offer: a pass is a product, not a price. A tile pass still obeys the
   active-rentals cap and the paid-ahead cap; a renewal pass obeys the renewal rules of §6 (from the end
   while paid, from now in the grace window, at most `max_paid_ahead_days` ahead), so a pass that would
   overshoot is refused and kept.

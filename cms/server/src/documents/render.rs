@@ -648,6 +648,7 @@ pub fn list_row(
         r = r.leading(RowLeading::Image {
             url,
             alt: "Picture".into(),
+            large: false,
         });
     }
     if doc.hidden_at.is_some() {

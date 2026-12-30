@@ -3,7 +3,8 @@
 //! renewal passes of exactly `days` (`tiles/docs/coins-and-rentals.md` §8), so paying with a pass needs no
 //! permission of its own. Both move coins or passes, so both need an `Idempotency-Key`. Results carry the
 //! queued chunk versions (`published`) and invalidation keys for the tile, its chunk, the listing, the
-//! wallet and "My tiles".
+//! wallet and "My tiles". `rental.choose_tile {listing_id}` finds a free tile for a saved picture, and
+//! `rental.take_down {rental_id}` ends one's own rental early.
 
 use bui::{Action, ActionResult, FormValue, Key, Params, Tone};
 use futures::future::BoxFuture;
@@ -24,13 +25,12 @@ use crate::{
         actions::{FIX_FIELDS, reused_key, text, uuid, with_queued},
         screens::{
             first_tile::{confirm_route, up_route},
+            long_day,
             my_tiles::my_tiles_key,
             rent::{
-                DAYS, LISTING_ID, PAY_WITH, PAY_WITH_PASS, RENTAL_ID, X, Y, ad_picker_route,
-                is_first_tile, new_ad_route, renew_form, renew_pass_form, rent_form,
-                rent_pass_form,
+                DAYS, LISTING_ID, PAY_WITH, PAY_WITH_PASS, PICTURE, RENTAL_ID, X, Y,
+                ad_picker_route, is_first_tile, new_ad_route, renew_pass_form, rent_pass_form,
             },
-            short_date,
         },
     },
 };
@@ -92,76 +92,75 @@ fn tile_keys(x: i32, y: i32) -> Vec<Key> {
     ]
 }
 
+fn gone() -> ActionResult {
+    ActionResult::error("not_found", "This tile is no longer yours.")
+}
+
 /// Business failures as results; transport failures stay errors.
 fn refused(e: RentError) -> Result<ActionResult, ApiError> {
     Ok(match e {
-        RentError::Rule(RentalError::DurationNotOffered { .. }) => {
-            invalid(DAYS, "Choose one of the offered durations.")
+        RentError::Rule(RentalError::ZeroDays) => invalid(DAYS, "Choose at least one day."),
+        RentError::Rule(RentalError::TooLong { max }) => {
+            invalid(DAYS, format!("At most {} at a time.", day_count(max)))
         }
-        RentError::Rule(RentalError::TooLong { max }) => invalid(
-            DAYS,
-            format!("A tile can be bought for at most {max} days."),
-        ),
         RentError::Rule(RentalError::TooManyActive { max }) => ActionResult::error(
             "rental_limit",
-            format!("You can own up to {max} tiles at a time."),
+            format!("You can have up to {max} tiles at a time."),
         ),
         RentError::Rule(RentalError::PaidAheadTooFar { max_days }) => invalid(
             DAYS,
-            format!("A tile can be paid for at most {max_days} days ahead. Choose fewer days."),
+            format!(
+                "A tile can be lit for at most {} ahead. Choose fewer.",
+                day_count(max_days)
+            ),
         ),
         RentError::Rule(RentalError::NotRenewable) => ActionResult::error(
             "rental_ended",
-            "This tile has reset. If it is free, buy it again.",
+            "This tile is no longer held for you. If it is free, you can put your picture up again.",
         ),
         RentError::Rule(e @ (RentalError::Pricing(_) | RentalError::Overflow)) => {
             return Err(ApiError::Internal(anyhow::anyhow!(e)));
         }
+        // The screen was older than the balance: it is asked again with this answer.
         RentError::InsufficientFunds { price, balance } => ActionResult::invalid(
             [(
                 DAYS.to_owned(),
-                format!("This costs {price} coins; your balance is {balance}."),
+                format!(
+                    "This costs {}. You have {balance}.",
+                    crate::ui::screens::rent::coin_count(price)
+                ),
             )],
-            format!(
-                "Not enough coins: you need {} more. Choose fewer days, or add coins in your \
-                 wallet.",
-                price - balance
-            ),
+            "Not enough coins. Choose fewer days, or get more coins first.",
         ),
         RentError::NoPass { kind, days } => no_pass(kind, days),
         RentError::TileTaken { until, reserved } => {
             let text = match (until, reserved) {
                 (Some(t), true) => format!(
-                    "This tile is held for its previous owner until {}.",
-                    short_date(t)
+                    "This tile is held for the person who had it until {}.",
+                    long_day(t)
                 ),
-                (Some(t), false) => {
-                    format!("This tile is taken; it resets on {}.", short_date(t))
-                }
-                (None, _) => "Someone else has just bought this tile.".to_owned(),
+                (Some(t), false) => format!("This tile is taken until {}.", long_day(t)),
+                (None, _) => "Someone was faster: this tile has just gone.".to_owned(),
             };
             ActionResult::error("tile_taken", text)
         }
         RentError::AlreadyYours { .. } => ActionResult::error(
             "already_yours",
-            "This tile is already yours: extend it instead.",
+            "This tile is already yours. You can keep it up longer.",
         ),
-        RentError::NoSuchListing => invalid(LISTING_ID, "Choose one of your listings."),
+        RentError::NoSuchListing => invalid(LISTING_ID, "Choose one of your pictures."),
         RentError::ListingInUse { x, y } => invalid(
             LISTING_ID,
-            format!("That listing is already on tile {x}, {y}."),
+            format!("That picture is on the wall already, at {x}, {y}."),
         ),
-        RentError::NoSuchRental => {
-            ActionResult::error("not_found", "That rental no longer exists.")
-        }
+        RentError::NoSuchRental => gone(),
         RentError::NoWorld => return Err(ApiError::NotFound),
         RentError::IdempotencyConflict => reused_key(),
         RentError::WalletUnavailable(e) => {
             tracing::warn!(error = %e, "wallet unavailable for a rental");
             ActionResult::error(
                 "wallet_unavailable",
-                "Your wallet can't be reached right now. Nothing was charged; please try again in a \
-                 moment.",
+                "Your coins can't be reached right now. None were used; please try again in a moment.",
             )
         }
         RentError::Database(e) => return Err(e.into()),
@@ -197,19 +196,13 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         let Some(pay_with) = pay_with(&values) else {
             return Ok(invalid(PAY_WITH, "Choose coins or a pass."));
         };
-        if pay_with == PayWith::Coins
-            && let Some(r) =
-                rent_form(config, 0, 0, &[], None, &|_| None).invalid_result(&values, FIX_FIELDS)
-        {
-            return Ok(r);
-        }
         let (Some(x), Some(y)) = (int(&values, X), int(&values, Y)) else {
             return Err(ApiError::InvalidRequest("x and y are required".to_owned()));
         };
         let Some(days) = int(&values, DAYS).and_then(|d| u32::try_from(d).ok()) else {
-            return Ok(invalid(DAYS, "Choose how long to buy the tile for."));
+            return Ok(invalid(DAYS, "Choose how long to light it."));
         };
-        // A first tile has one length; its screens offer no other, and neither does the server.
+        // A first tile is for a month, or for as long as fewer coins last; its screens offer no more.
         let first = pay_with == PayWith::Coins
             && is_first_tile(
                 &ctx.state.db,
@@ -218,11 +211,11 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                 &passes::balances(&ctx.state.db, user.user_id).await?,
             )
             .await?;
-        if first && days != config.pricing.first_tile_days {
+        if first && days > config.pricing.first_tile_days {
             return Ok(invalid(
                 DAYS,
                 format!(
-                    "Your first tile is for {}.",
+                    "Your first tile is for {} at most.",
                     day_count(config.pricing.first_tile_days)
                 ),
             ));
@@ -236,8 +229,8 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                 Ok(h) => h,
                 Err(r) => return Ok(r),
             };
-            if let Some(r) = rent_pass_form(0, 0, &held, &[], None, &|_| None)
-                .invalid_result(&values, FIX_FIELDS)
+            if let Some(r) =
+                rent_pass_form(0, 0, &held, &|_| None).invalid_result(&values, FIX_FIELDS)
             {
                 return Ok(r);
             }
@@ -247,7 +240,7 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         } else {
             match uuid(&values, LISTING_ID) {
                 Some(id) => Some(id),
-                None => return Ok(invalid(LISTING_ID, "Choose one of your listings.")),
+                None => return Ok(invalid(LISTING_ID, "Choose one of your pictures.")),
             }
         };
         let req = RentRequest {
@@ -269,11 +262,7 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         .await
         {
             Ok(r) => {
-                let how = match r.paid_with {
-                    PayWith::Coins => "",
-                    PayWith::Pass => " with a tile pass",
-                };
-                let (x, y, end) = (r.rental.x, r.rental.y, short_date(r.rental.end));
+                let (x, y, end) = (r.rental.x, r.rental.y, long_day(r.rental.end));
                 let (toast, then) = match r.rental.listing_id {
                     // An ad next, in place of the buy screen: one of theirs, or a new one when they
                     // have none to pick.
@@ -292,7 +281,7 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                             new_ad_route(r.rental.id)
                         };
                         (
-                            format!("Tile {x}, {y} is yours{how}. It resets on {end}."),
+                            format!("The tile is yours until {end}."),
                             Action::navigate_as(route, bui::Presentation::Replace),
                         )
                     }
@@ -304,33 +293,17 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                 };
                 Ok(rented(&r, Some(toast)).then(then))
             }
-            // The length is fixed: "choose fewer days" would be no help.
-            Err(RentError::InsufficientFunds { price, balance }) if first => {
-                Ok(ActionResult::error(
-                    "insufficient_funds",
-                    format!(
-                        "Your first tile costs {price} coins; you have {balance}. Coins are added in \
-                         your wallet.",
-                    ),
-                ))
-            }
             // They came with a picture: offer it the nearest free tile instead.
             Err(RentError::TileTaken { until, reserved }) if listing.is_some() => {
                 match nearest_free(ctx, x, y).await?.zip(listing) {
                     Some((((x, y), (nx, ny)), ad)) => {
-                        let route = format!("{}?from_x={x}&from_y={y}", confirm_route(nx, ny, ad));
-                        let moved = ActionResult::ok()
+                        let route = format!(
+                            "{}?from_x={x}&from_y={y}&days={days}",
+                            confirm_route(nx, ny, ad)
+                        );
+                        Ok(ActionResult::ok()
                             .invalidate(tile_keys(x, y))
-                            .then(Action::navigate_as(route, bui::Presentation::Replace));
-                        Ok(if first {
-                            moved
-                        } else {
-                            moved.toast(
-                                "That tile has just gone. Here is the nearest free one; nothing was \
-                                 charged.",
-                                Tone::Neutral,
-                            )
-                        })
+                            .then(Action::navigate_as(route, bui::Presentation::Replace)))
                     }
                     None => refused(RentError::TileTaken { until, reserved }),
                 }
@@ -366,22 +339,13 @@ pub fn renew<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionR
         let key = ctx.require_idempotency_key()?;
         let config = ctx.config();
         let Some(rental) = uuid(&values, RENTAL_ID) else {
-            return Ok(ActionResult::error(
-                "not_found",
-                "That rental no longer exists.",
-            ));
+            return Ok(gone());
         };
         let Some(pay_with) = pay_with(&values) else {
             return Ok(invalid(PAY_WITH, "Choose coins or a pass."));
         };
-        if pay_with == PayWith::Coins
-            && let Some(r) = renew_form(config, rental, &config.pricing.durations_days, &|_| None)
-                .invalid_result(&values, FIX_FIELDS)
-        {
-            return Ok(r);
-        }
         let Some(days) = int(&values, DAYS).and_then(|d| u32::try_from(d).ok()) else {
-            return Ok(invalid(DAYS, "Choose how long to extend for."));
+            return Ok(invalid(DAYS, "Choose how many days to add."));
         };
         if pay_with == PayWith::Pass
             && !pass_used(ctx, &format!("renew:{}:{key}", user.user_id)).await?
@@ -413,17 +377,72 @@ pub fn renew<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionR
         .await
         {
             Ok(r) => {
-                let how = match r.paid_with {
-                    PayWith::Coins => "Extended",
-                    PayWith::Pass => "Extended with a renewal pass",
-                };
-                let toast = format!(
-                    "{how}: tile {}, {} resets on {}.",
-                    r.rental.x,
-                    r.rental.y,
-                    short_date(r.rental.end)
-                );
-                Ok(rented(&r, Some(toast)))
+                // Back where they were, with the result in view
+                let toast = format!("Lit until {}", long_day(r.rental.end));
+                Ok(rented(&r, Some(toast)).then(Action::dismiss()))
+            }
+            Err(e) => refused(e),
+        }
+    })
+}
+
+/// `rental.choose_tile {listing_id}`: a free tile for a saved picture, near the last one they had. It changes
+/// nothing; the next screen has the picture chosen already.
+pub fn choose_tile<'a>(
+    ctx: &'a UiCtx,
+    values: Params,
+) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
+    Box::pin(async move {
+        let user = ctx.user()?;
+        let Some(ad) = uuid(&values, LISTING_ID) else {
+            return Ok(ActionResult::error(
+                "not_found",
+                "That picture no longer exists.",
+            ));
+        };
+        let (x, y) = crate::repo::rentals::last_tile(&ctx.state.db, user.user_id)
+            .await?
+            .unwrap_or((0, 0));
+        Ok(match nearest_free(ctx, x.into(), y.into()).await? {
+            Some((_, (x, y))) => {
+                // A first tile has no choice of picture on its first screen, so it goes past that.
+                let held = passes::balances(&ctx.state.db, user.user_id).await?;
+                let first = is_first_tile(&ctx.state.db, ctx.config(), user.user_id, &held).await?;
+                ActionResult::ok().then(Action::navigate(if first {
+                    confirm_route(x, y, ad)
+                } else {
+                    format!("/rent/{x}/{y}?{PICTURE}={ad}")
+                }))
+            }
+            None => ActionResult::error(
+                "no_free_tile",
+                "There is no free tile near your last one. Choose one on the wall.",
+            ),
+        })
+    })
+}
+
+/// `rental.take_down {rental_id}`.
+pub fn take_down<'a>(
+    ctx: &'a UiCtx,
+    values: Params,
+) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
+    Box::pin(async move {
+        let user = ctx.user()?;
+        let Some(rental) = uuid(&values, RENTAL_ID) else {
+            return Ok(gone());
+        };
+        match rentals::take_down(&ctx.state.db, ctx.config(), user.user_id, rental).await {
+            Ok(done) => {
+                let mut keys = tile_keys(done.rental.x, done.rental.y);
+                keys.extend(done.rental.listing_id.map(Key::listing));
+                Ok(with_queued(
+                    ActionResult::ok()
+                        .invalidate(keys)
+                        .toast("It is off the wall.", Tone::Neutral)
+                        .then(Action::navigate("/me/tiles")),
+                    &done.queued,
+                ))
             }
             Err(e) => refused(e),
         }

@@ -131,7 +131,7 @@ async fn config_publishes_client_limits_with_caching(pool: PgPool) {
     assert_eq!(body["limits"]["rentals"]["max_days"], 365);
     assert_eq!(
         body["pricing"],
-        serde_json::json!({ "coins_per_day": 1, "durations_days": [7, 30, 60], "grace_days": 3, "first_tile_days": 30 })
+        serde_json::json!({ "coins_per_day": 1, "durations_days": [7, 14, 30], "grace_days": 3, "first_tile_days": 30 })
     );
     // Server-only caps stay private.
     assert!(body["limits"].get("coins").is_none());

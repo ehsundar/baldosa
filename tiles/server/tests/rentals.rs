@@ -143,10 +143,13 @@ async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
     let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
     grant(&pool, ana_id, 1_000).await;
 
-    // A free tile: the rent screen offers the durations with prices.
+    // A free tile, for someone without a saved picture: a new one comes first.
     let s = screen(&app, "/rent/3/-4", Some(&ana)).await;
     assert_eq!(s.status, StatusCode::OK, "{}", s.body);
-    assert!(s.body.to_string().contains("300 coins"));
+    assert_eq!(
+        s.body["footer"][0]["action"]["route"],
+        "/content/new/tiles.ad?then=rental.choose_ad&x=3&y=-4"
+    );
 
     // Coordinates are canonicalised (19 wraps to 3 in a 16-wide world).
     let key = Uuid::now_v7().to_string();
@@ -281,12 +284,12 @@ async fn a_new_person_adds_a_picture_then_pays_and_ends_on_the_wall(pool: PgPool
     let text = s.body.to_string();
     assert!(text.contains("Light it for 30 coins"), "{text}");
 
-    // The server keeps the length, whatever a client sends.
+    // The server keeps the longest length, whatever a client sends.
     let buy = |days: &str| json!({ "x": 3, "y": -4, "days": days, "listing_id": ad.to_string() });
-    let r = action(&app, "rental.create", &ana, buy("7")).await;
+    let r = action(&app, "rental.create", &ana, buy("31")).await;
     assert_eq!(
         r.body["field_errors"]["days"],
-        "Your first tile is for 30 days."
+        "Your first tile is for 30 days at most."
     );
     assert_eq!(balance(&pool, ana_id).await, 30);
 
@@ -298,7 +301,10 @@ async fn a_new_person_adds_a_picture_then_pays_and_ends_on_the_wall(pool: PgPool
     );
     let me = Request::get("/v1/me").signed_in_as(&ana);
     let (me, _) = send(&app, me.body(Body::empty()).unwrap()).await;
-    assert_eq!(me.body, json!({ "coins": 0, "tiles_need_you": false }));
+    assert_eq!(
+        me.body,
+        json!({ "coins": 0, "tiles_need_you": false, "saved_pictures": false })
+    );
     let s = screen(&app, "/up/3/-4", Some(&ana)).await;
     assert!(s.body.to_string().contains("on the wall"), "{}", s.body);
     // It is hers alone.
@@ -313,17 +319,25 @@ async fn a_new_person_adds_a_picture_then_pays_and_ends_on_the_wall(pool: PgPool
     assert_eq!(s.body["id"], "rent");
     let s = screen(&app, "/tile/0/0/actions", Some(&ana)).await;
     assert_eq!(s.body["footer"][0]["label"], "Put your picture here");
-    // An ad she comes with is chosen in the menu.
+    // A picture she comes with is chosen already; without coins the screen leads to some.
     let second = common::draft_listing(&pool, ana_id, "Second", &[image]).await;
-    let s = screen(&app, &format!("/rent/0/0/with/{second}"), Some(&ana)).await;
-    assert!(
-        s.body
-            .to_string()
-            .contains(&format!("\"value\":\"{second}\"")),
+    let with = format!("/rent/0/0/with/{second}");
+    let s = screen(&app, &with, Some(&ana)).await;
+    assert!(s.body.to_string().contains("/coins/ask"), "{}", s.body);
+    let s = screen(&app, &format!("/rent/0/0?picture={second}"), Some(&ana)).await;
+    assert_eq!(
+        s.body["body"][0]["children"][0]["value"],
+        second.to_string(),
         "{}",
         s.body
     );
-    grant(&pool, ana_id, 7).await;
+    // Nine coins are nine days.
+    grant(&pool, ana_id, 9).await;
+    let text = screen(&app, &with, Some(&ana)).await.body.to_string();
+    assert!(
+        text.contains("Not quite a month") && text.contains("Light it for 9 days"),
+        "{text}"
+    );
     let r = action(
         &app,
         "rental.create",
@@ -356,6 +370,14 @@ async fn the_first_tile_path_picks_up_where_someone_left(pool: PgPool) {
     let s = screen(&app, &with, Some(&ben)).await;
     assert_eq!(s.status, StatusCode::NOT_FOUND);
 
+    // Of two saved pictures, the one she taps is the one she pays for, not the newest.
+    let image = ready_image(&pool, ana_id, "#2F9E44").await;
+    common::draft_listing(&pool, ana_id, "Newer", &[image]).await;
+    let tapped = json!({ "listing_id": ad.to_string() });
+    let r = action(&app, "rental.choose_tile", &ana, tapped).await;
+    let route = r.body["then"]["route"].as_str().unwrap_or_default();
+    assert!(route.ends_with(&format!("/with/{ad}")), "{}", r.body);
+
     // Ben is faster: the tile is taken on her screen, and nothing is charged.
     let ben_image = ready_image(&pool, ben_id, "#2F9E44").await;
     let ben_ad = common::draft_listing(&pool, ben_id, "Ben", &[ben_image]).await;
@@ -366,8 +388,9 @@ async fn the_first_tile_path_picks_up_where_someone_left(pool: PgPool) {
     // Nothing is charged, and she is offered the one below; also when it had gone before she got to pay.
     let chosen = json!({ "x": "1", "y": "1", "document_id": ad.to_string() });
     let gone = action(&app, "rental.choose_ad", &ana, chosen).await;
-    assert_eq!(gone.body["then"]["route"], r.body["then"]["route"]);
-    let to = format!("/rent/1/2/with/{ad}?from_x=1&from_y=1");
+    let without_days = format!("/rent/1/2/with/{ad}?from_x=1&from_y=1");
+    assert_eq!(gone.body["then"]["route"], without_days.as_str());
+    let to = format!("/rent/1/2/with/{ad}?from_x=1&from_y=1&days=30");
     assert_eq!(r.body["then"]["route"], to.as_str(), "{}", r.body);
     assert_eq!(balance(&pool, ana_id).await, 30);
     let s = screen(&app, &to, Some(&ana)).await;
@@ -399,13 +422,14 @@ async fn the_first_tile_path_picks_up_where_someone_left(pool: PgPool) {
     fake_wallet::current().set_down(false);
     let s = screen(&app, "/rent/2/2", Some(&ana)).await;
     let text = s.body.to_string();
+    assert!(text.contains("It costs 30 coins. You have 0."), "{text}");
+    // The next screen offers no button that cannot work, but the ways to coins.
+    let s = screen(&app, &format!("/rent/2/2/with/{ad}"), Some(&ana)).await;
+    let text = s.body.to_string();
     assert!(
-        text.contains("You have 0 coins; your first tile costs 30 coins."),
+        text.contains("/coins/code") && !text.contains("rental.create"),
         "{text}"
     );
-    // Nor does the next screen offer a button that cannot work.
-    let s = screen(&app, &format!("/rent/2/2/with/{ad}"), Some(&ana)).await;
-    assert!(s.body.get("footer").is_none(), "{}", s.body);
     let r = action(
         &app,
         "rental.create",
@@ -413,8 +437,24 @@ async fn the_first_tile_path_picks_up_where_someone_left(pool: PgPool) {
         json!({ "x": 2, "y": 2, "days": "30", "listing_id": ad.to_string() }),
     )
     .await;
-    assert_eq!(r.body["code"], "insufficient_funds", "{}", r.body);
-    assert!(!r.body.to_string().contains("fewer days"), "{}", r.body);
+    assert_eq!(r.body["status"], "invalid", "{}", r.body);
+    // Twelve coins are twelve days, also for a first tile.
+    fake_wallet::current().fund(ana_id, 12);
+    let s = screen(&app, &format!("/rent/2/2/with/{ad}"), Some(&ana)).await;
+    let text = s.body.to_string();
+    assert!(
+        text.contains("Not quite a month") && text.contains("Light it for 12 days"),
+        "{text}"
+    );
+    let r = action(
+        &app,
+        "rental.create",
+        &ana,
+        json!({ "x": 2, "y": 2, "days": "12", "listing_id": ad.to_string() }),
+    )
+    .await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
+    assert_eq!(balance(&pool, ana_id).await, 0);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -439,19 +479,14 @@ async fn insufficient_funds_are_a_field_error_and_charge_nothing(pool: PgPool) {
             .unwrap()
             .contains("300")
     );
-    assert!(
-        r.body["banner"]["text"]
-            .as_str()
-            .unwrap()
-            .contains("200 more")
-    );
+    assert!(r.body.to_string().contains("You have 100."), "{}", r.body);
     assert_eq!(balance(&pool, ben_id).await, 100);
-    // Durations other than the offered ones are refused by the form.
+    // Any number of days within the caps, but at least one.
     let r = action(
         &app,
         "rental.create",
         &ben,
-        json!({ "x": 0, "y": 0, "days": "8" }),
+        json!({ "x": 0, "y": 0, "days": "0" }),
     )
     .await;
     assert_eq!(r.body["status"], "invalid");
@@ -713,6 +748,95 @@ async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: 
     assert_eq!(ended, ["tiles.rental.ended", "tiles.rental.ended"]);
     // The first rental was written with SQL (a fixture); `rentals::create` published the second.
     assert_eq!(topics(&pool, "tiles.rental.started").await.len(), 1);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_member_takes_a_tile_down_and_puts_the_picture_up_again(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    fake_wallet::start_current(&pool).await;
+    world(&pool).await;
+    let app = app(&pool);
+    let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
+    let (eve, _) = sign_in(&app, "eve@example.com").await;
+    grant(&pool, ana_id, 1_000).await;
+    let image = ready_image(&pool, ana_id, "#3B82F6").await;
+    let ad = common::draft_listing(&pool, ana_id, "Pots", &[image]).await;
+    let r = action(
+        &app,
+        "rental.create",
+        &ana,
+        json!({ "x": 3, "y": 1, "days": "14", "listing_id": ad.to_string() }),
+    )
+    .await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
+    assert_eq!(balance(&pool, ana_id).await, 860);
+
+    // Her sheet says how long, and asks before it takes anything away.
+    let s = screen(&app, "/tile/3/1/actions", Some(&ana)).await;
+    assert_eq!(s.body["id"], "own_tile", "{}", s.body);
+    let text = s.body.to_string();
+    assert!(
+        text.contains("14 days left") && text.contains("are not returned as coins"),
+        "{text}"
+    );
+    let rental = sqlx::query_scalar!("SELECT id FROM rentals")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let body = json!({ "rental_id": rental.to_string() });
+
+    // Nobody else can.
+    let r = action(&app, "rental.take_down", &eve, body.clone()).await;
+    assert_eq!(r.body["code"], "not_found", "{}", r.body);
+
+    let chunk = tiles_core::grid::chunk_of(3, 1);
+    let before = chunks::state(&pool, chunk).await.unwrap().unwrap().version;
+    let r = action(&app, "rental.take_down", &ana, body.clone()).await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
+    assert_eq!(r.body["then"]["route"], "/me/tiles");
+    let after = chunks::state(&pool, chunk).await.unwrap().unwrap().version;
+    assert!(after > before, "the wall is published again");
+    let all = (0, 0, 31, 31);
+    assert!(chunks::tiles_in(&pool, all).await.unwrap().is_empty());
+    assert!(chunks::taken_in(&pool, all).await.unwrap().is_empty());
+    assert_eq!(balance(&pool, ana_id).await, 860, "no coins come back");
+    assert_eq!(topics(&pool, "tiles.rental.ended").await.len(), 1);
+    // Twice is once.
+    let r = action(&app, "rental.take_down", &ana, body.clone()).await;
+    assert_eq!(r.body["code"], "not_found", "{}", r.body);
+    let r = action(
+        &app,
+        "rental.renew",
+        &ana,
+        json!({ "rental_id": rental.to_string(), "days": "7" }),
+    )
+    .await;
+    assert_ne!(r.body["status"], "ok", "{}", r.body);
+
+    // The picture is saved, and two taps from the wall: the tile it had is free again.
+    let s = screen(&app, "/me/tiles", Some(&ana)).await;
+    assert!(s.body.to_string().contains("Saved pictures"), "{}", s.body);
+    let r = action(
+        &app,
+        "rental.choose_tile",
+        &ana,
+        json!({ "listing_id": ad.to_string() }),
+    )
+    .await;
+    assert_eq!(
+        r.body["then"]["route"],
+        format!("/rent/3/1?picture={ad}"),
+        "{}",
+        r.body
+    );
+    let r = action(
+        &app,
+        "rental.create",
+        &eve,
+        json!({ "x": 3, "y": 1, "days": "7" }),
+    )
+    .await;
+    assert!(r.body["field_errors"]["days"].is_string(), "{}", r.body);
 }
 
 async fn topics(pool: &PgPool, topic: &str) -> Vec<String> {

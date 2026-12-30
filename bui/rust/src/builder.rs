@@ -599,6 +599,12 @@ pub fn card(children: Vec<Component>) -> Card {
 }
 
 impl Card {
+    /// An edge in this colour: the card needs somebody (BUI 1.7).
+    pub fn tone(mut self, t: Tone) -> Self {
+        self.tone = Some(t);
+        self
+    }
+
     pub fn action(mut self, a: Action) -> Self {
         self.action = Some(a);
         self

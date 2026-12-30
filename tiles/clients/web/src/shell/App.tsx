@@ -20,7 +20,7 @@ import {
   MY_TILES_ROUTE,
   PROFILE_ROUTE,
   ShellController,
-  WALLET_ROUTE,
+  COINS_ROUTE,
   type ShellSnapshot,
   type TabId,
 } from './controller';
@@ -139,7 +139,9 @@ function WayIn({ snap, controller }: { snap: ShellSnapshot; controller: ShellCon
         }}
       />
     );
-  if (bare && hang.draft?.leftAt === null)
+  // A picture that is not up yet is one of "My tiles" too.
+  const mine = snap.entries.length === 1 && snap.entries[0]?.route === MY_TILES_ROUTE;
+  if ((bare || (mine && hang.step === null)) && hang.draft?.leftAt === null)
     return (
       <Bottom raised={snap.user !== null}>
         <DraftCard
@@ -276,7 +278,7 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
           (hidden || snap.sidePanelOpen) && 'pointer-events-none opacity-0',
         )}
         onClick={() => {
-          controller.openTab(WALLET_ROUTE);
+          controller.openTab(COINS_ROUTE);
         }}
       >
         <BuiIcon icon="coin" className="size-5 text-brand" />

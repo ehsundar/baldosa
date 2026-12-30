@@ -9,6 +9,7 @@
 
 pub mod actions;
 pub mod admin;
+pub mod coins;
 pub mod screens;
 
 use std::collections::BTreeMap;
@@ -215,9 +216,14 @@ pub async fn get_screen(
         screens::build(&ctx, &path, &query).await?
     }
     .for_client(&caps);
+    send_screen(&ctx, &headers, &screen)
+}
+
+/// `screen`, checked against the policy.
+fn send_screen(ctx: &Ctx, headers: &HeaderMap, screen: &bui::Screen) -> Result<Response, ApiError> {
     bui_server::documents::check(screen.validate(&policy(ctx.config())), "screen", &screen.id)
         .map_err(|e| ApiError::Internal(e.into()))?;
-    Ok(bui_server::http::screen_json(&headers, &screen)?)
+    Ok(bui_server::http::screen_json(headers, screen)?)
 }
 
 /// `GET /v1/ui/theme`.
@@ -246,12 +252,25 @@ pub async fn post_action(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let caps = bui_server::http::capabilities(&headers)?;
     if !actions::exists(&action_id) && !admin::actions::exists(&action_id) {
         return Err(ApiError::NotFound);
     }
+    let needs = permission_for(&action_id);
+    perform(state, viewer, &action_id, &needs, &headers, body).await
+}
+
+/// Runs an action that exists, for a caller with the permission it `needs`.
+async fn perform(
+    state: AppState,
+    viewer: Option<Viewer>,
+    action_id: &str,
+    needs: &str,
+    headers: &HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    let caps = bui_server::http::capabilities(headers)?;
     let viewer = viewer.ok_or(ApiError::Unauthenticated)?;
-    if !viewer.can(&permission_for(&action_id)) {
+    if !viewer.can(needs) {
         return Ok(no_store(ActionResult::error(
             "forbidden",
             "You don't have permission to do this.",
@@ -265,7 +284,7 @@ pub async fn post_action(
         })?
     };
     let key = bui_server::http::idempotency_key(
-        &headers,
+        headers,
         state.config.limits.api.idempotency_key_max_bytes,
     )?;
     let user = viewer.user_id;
@@ -274,11 +293,11 @@ pub async fn post_action(
         state,
         viewer: Some(viewer),
         caps: caps.clone(),
-        country: country(&headers),
+        country: country(headers),
         key: key.clone(),
-        client_ip: crate::ratelimit::client_ip(&headers, state_trusts_cf),
+        client_ip: crate::ratelimit::client_ip(headers, state_trusts_cf),
     };
-    let mut result = run_idempotent(&ctx, user, &action_id, key.as_deref(), params).await?;
+    let mut result = run_idempotent(&ctx, user, action_id, key.as_deref(), params).await?;
     if let ActionResult::Replace { screen, .. } = &mut result {
         **screen = screen.as_ref().clone().for_client(&caps);
     }
@@ -291,6 +310,8 @@ pub async fn post_action(
 async fn run(ctx: &Ctx, action_id: &str, params: Params) -> Result<ActionResult, ApiError> {
     let r = if admin::actions::exists(action_id) {
         admin::actions::run(ctx, action_id, params).await
+    } else if coins::exists(action_id) {
+        coins::run(ctx, action_id, params).await
     } else {
         actions::run(ctx, action_id, params).await
     };

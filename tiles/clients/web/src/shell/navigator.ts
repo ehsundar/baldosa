@@ -87,6 +87,8 @@ export interface NavigatorDeps {
   /** Leaves for the platform sign-in page, which comes back to `route`. */
   readonly leaveToSignIn: (route: string) => void;
   readonly local?: LocalScreens;
+  /** Routes the app answers on the device; `true` when it has taken this one. */
+  readonly takeRoute?: (route: string) => boolean;
   /** Loads the tile sheet for a tile (public part + viewer-specific part). */
   readonly loadTile: (tile: Tile) => Promise<Screen>;
   readonly onChange: () => void;
@@ -105,6 +107,12 @@ export function tileKey(tile: Tile): string {
 /** Whether an invalidation key concerns the wall's published data. */
 export function touchesWall(key: string): boolean {
   return key.startsWith('chunk:') || key.startsWith('tile:');
+}
+
+/** A link to a code (`/code/SPRING30`) opens the screen where codes are typed, filled in. */
+export function codeRoute(path: string): string | null {
+  const code = /^\/code\/([^/]+)$/u.exec(path)?.[1];
+  return code === undefined ? null : `/coins/code?code=${code}`;
 }
 
 /** Query parameters that belong to the shell (dev/profiling modes), never to a screen route. */
@@ -165,7 +173,7 @@ function signInScreen(): Screen {
     body: [
       {
         type: 'text',
-        text: 'Sign in to buy tiles and manage your listings.',
+        text: 'Your tiles and coins are kept under your name. Looking around needs no account.',
       },
       {
         type: 'native',
@@ -237,7 +245,7 @@ export class Navigator implements BuiHost {
    */
   syncFromLocation(): boolean {
     const path = this.deps.location.pathname;
-    const route = path + screenSearch(this.deps.location.search);
+    const route = codeRoute(path) ?? path + screenSearch(this.deps.location.search);
     const tile = parseTileRoute(path);
     if (tile) {
       this.entries = this.entries.filter((e) => e.kind === 'tile');
@@ -292,6 +300,7 @@ export class Navigator implements BuiHost {
       this.gridFocus(at.x, at.y, null);
       return;
     }
+    if (this.deps.takeRoute?.(route)) return;
     await this.open(route, presentation, { history: 'push' });
   }
 

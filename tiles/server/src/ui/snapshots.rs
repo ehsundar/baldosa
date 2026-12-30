@@ -116,7 +116,8 @@ fn tile_actions_empty_visitor() {
         None,
         None,
         None,
-        Some(30)
+        Some(30),
+        None
     )));
 }
 
@@ -129,7 +130,8 @@ fn tile_actions_empty_newcomer() {
         None,
         Some(&u),
         Some(tile::Newcomer::Picture),
-        Some(30)
+        Some(30),
+        None
     )));
 }
 
@@ -142,7 +144,8 @@ fn tile_actions_empty_member() {
         None,
         Some(&u),
         None,
-        Some(30)
+        Some(30),
+        None
     )));
 }
 
@@ -152,6 +155,7 @@ fn tile_actions_occupied_visitor() {
         3,
         -4,
         occupant(id(2)),
+        None,
         None,
         None,
         None
@@ -167,6 +171,7 @@ fn tile_actions_occupied_member() {
         occupant(id(2)),
         Some(&u),
         None,
+        None,
         None
     )));
 }
@@ -179,6 +184,7 @@ fn tile_actions_owner() {
         -4,
         occupant(u.user_id),
         Some(&u),
+        None,
         None,
         None
     )));
@@ -193,6 +199,7 @@ fn tile_actions_admin() {
         occupant(id(2)),
         Some(&u),
         None,
+        None,
         None
     )));
 }
@@ -205,6 +212,7 @@ fn tile_actions_admin_owner() {
         -4,
         occupant(u.user_id),
         Some(&u),
+        None,
         None,
         None
     )));
@@ -610,7 +618,6 @@ mod rentals {
             y: -4,
             availability,
             rental,
-            listing_title: Some("Ana's bakery".into()),
             balance: Some(balance),
             archived: vec![
                 OwnListing {
@@ -649,6 +656,7 @@ mod rentals {
             balance: Some(balance),
             ads,
             now: NOW,
+            first: true,
         }
     }
 
@@ -679,10 +687,63 @@ mod rentals {
             &v,
             &ad,
             "Leila Haddad",
+            None,
             None
         )));
-        let moved = first_tile::confirm(&c, &v, &ad, "Leila Haddad", Some((3, -5)));
+        let moved = first_tile::confirm(&c, &v, &ad, "Leila Haddad", Some((3, -5)), Some(30));
         insta::assert_json_snapshot!("first_tile_somebody_was_faster", checked(moved));
+    }
+
+    #[test]
+    fn first_tile_with_too_few_coins_and_with_none() {
+        let mut c = config();
+        c.pricing.coins_per_day = 1;
+        let ads = view(Availability::Free, None, 0).archived;
+        let ad = ads[0].clone();
+        let screen = |balance| {
+            checked(first_tile::confirm(
+                &c,
+                &first(ads.clone(), balance),
+                &ad,
+                "Leila Haddad",
+                None,
+                None,
+            ))
+        };
+        insta::assert_json_snapshot!("first_tile_not_quite_a_month", screen(12));
+        insta::assert_json_snapshot!("first_tile_out_of_coins", screen(0));
+    }
+
+    #[test]
+    fn a_later_tile_has_lengths_to_choose_from() {
+        let mut c = config();
+        c.pricing.coins_per_day = 1;
+        let ads = view(Availability::Free, None, 0).archived;
+        let ad = ads[0].clone();
+        let mut v = first(ads, 40);
+        v.first = false;
+        insta::assert_json_snapshot!(checked(first_tile::confirm(&c, &v, &ad, "Ana", None, None)));
+    }
+
+    #[test]
+    fn own_tile_in_the_sheet_and_held() {
+        let mut u = super::user(false);
+        u.user_id = id(1);
+        let r = rental(true);
+        insta::assert_json_snapshot!(
+            "own_tile",
+            checked(tile::actions_screen(
+                3,
+                -4,
+                super::occupant(id(1)),
+                Some(&u),
+                None,
+                None,
+                Some((&r, NOW))
+            ))
+        );
+        let held = checked(tile::held_screen(&r, Some(id(1)), r.end, 3));
+        insta::assert_json_snapshot!("own_tile_held", held);
     }
 
     #[test]
@@ -701,8 +762,8 @@ mod rentals {
         v.passes = vec![pass(PassKind::Tile, 14, 1)];
         let s = checked(rent::screen(&config(), &v));
         let json = serde_json::to_string(&s).unwrap();
-        assert!(json.contains("Unavailable right now"), "{json}");
-        assert!(!json.contains("the shortest period costs"), "{json}");
+        assert!(!json.contains("Coins left after"), "{json}");
+        assert!(!json.contains("out of coins"), "{json}");
         insta::assert_json_snapshot!(s);
     }
 
@@ -763,8 +824,7 @@ mod rentals {
         r.end = datetime!(2026-11-30 12:00 UTC);
         r.blocked_until = datetime!(2026-12-03 12:00 UTC);
         r.status = "grace".into();
-        let mut v = view(Availability::Yours(Phase::Grace), Some(r), 900);
-        v.listing_title = None;
+        let v = view(Availability::Yours(Phase::Grace), Some(r), 900);
         insta::assert_json_snapshot!(checked(rent::screen(&config(), &v)));
     }
 
@@ -836,14 +896,30 @@ mod rentals {
             tile_image_id: Some(id(601)),
             accent: Some("#2F9E44".into()),
         }];
-        let urls = tile::SheetUrls::from(&config());
-        insta::assert_json_snapshot!(checked(my_tiles::screen(&urls, &tiles, &archived, NOW)));
+        insta::assert_json_snapshot!(checked(my_tiles::screen(
+            &config(),
+            &tiles,
+            &archived,
+            None,
+            NOW
+        )));
+        // A day before the end the first one asks for its renter.
+        let late = datetime!(2026-12-27 12:00 UTC);
+        insta::assert_json_snapshot!(
+            "my_tiles_comes_down_tomorrow",
+            checked(my_tiles::screen(&config(), &tiles[..1], &[], None, late))
+        );
     }
 
     #[test]
     fn my_tiles_empty() {
-        let urls = tile::SheetUrls::from(&config());
-        insta::assert_json_snapshot!(checked(my_tiles::screen(&urls, &[], &[], NOW)));
+        let mut c = config();
+        c.pricing.coins_per_day = 1;
+        insta::assert_json_snapshot!(checked(my_tiles::screen(&c, &[], &[], Some(30), NOW)));
+        insta::assert_json_snapshot!(
+            "my_tiles_empty_without_coins",
+            checked(my_tiles::screen(&c, &[], &[], Some(0), NOW))
+        );
     }
 
     fn report_row(status: &str, moderation: &str) -> Report {

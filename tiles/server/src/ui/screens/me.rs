@@ -8,7 +8,7 @@ use crate::{
     auth::SessionUser,
     config::Config,
     error::ApiError,
-    ui::{RouteParams, UiCtx},
+    ui::{RouteParams, UiCtx, screens::COINS_ROUTE},
 };
 
 pub fn build<'a>(ctx: &'a UiCtx, _: &'a RouteParams) -> BoxFuture<'a, Result<Screen, ApiError>> {
@@ -36,14 +36,14 @@ pub fn screen(config: &Config, user: &SessionUser) -> Screen {
         Component::from(
             row("My tiles")
                 .icon(Icon::Grid)
-                .subtitle("Your tiles and listings")
+                .subtitle("What you have put up")
                 .action(Action::navigate("/me/tiles")),
         ),
         Component::from(
-            row("Wallet")
-                .icon(Icon::Wallet)
-                .subtitle("Your coins")
-                .action(Action::navigate("/wallet")),
+            row("Coins")
+                .icon(Icon::Coin)
+                .subtitle("Yours, a code, and asking for more")
+                .action(Action::navigate(COINS_ROUTE)),
         ),
     ];
     places.push(

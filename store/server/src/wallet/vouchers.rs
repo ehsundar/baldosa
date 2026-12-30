@@ -28,8 +28,11 @@ const UNIQUE_VIOLATION: &str = "23505";
 pub enum VoucherError {
     #[error("that code is not valid")]
     UnknownCode,
-    #[error("this voucher is no longer valid")]
-    NotRedeemable,
+    /// Its time was up then, or an admin ended it (`None`).
+    #[error("this voucher has ended")]
+    Ended(Option<OffsetDateTime>),
+    #[error("this voucher was used as often as it can be")]
+    UsedUp,
     #[error("you already redeemed this voucher")]
     AlreadyRedeemed,
     #[error("a voucher with this code already exists")]
@@ -308,6 +311,18 @@ pub async fn disable(pool: &PgPool, actor: Option<Uuid>, id: Uuid) -> Result<boo
     Ok(n > 0)
 }
 
+/// Whether `user` has redeemed the voucher with this (normalised) code.
+pub async fn redeemed_by(pool: &PgPool, code: &str, user: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM voucher_redemptions r JOIN vouchers v ON v.id = r.voucher_id
+                           WHERE v.code_hash = $1 AND r.user_id = $2) AS "yes!""#,
+        code_hash(code),
+        user
+    )
+    .fetch_one(pool)
+    .await
+}
+
 /// What a redemption did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Redeemed {
@@ -325,8 +340,9 @@ pub async fn redeem(
 ) -> Result<Redeemed, VoucherError> {
     let code = normalise(code, limits.voucher_code_chars).ok_or(VoucherError::UnknownCode)?;
     let v = sqlx::query!(
-        "SELECT id, amount, max_redemptions, redeemed_count,
-                (disabled_at IS NOT NULL OR (expires_at IS NOT NULL AND expires_at <= now())) AS \"closed!\"
+        "SELECT id, amount, max_redemptions, redeemed_count, expires_at,
+                (disabled_at IS NOT NULL) AS \"disabled!\",
+                coalesce(expires_at <= now(), false) AS \"expired!\"
            FROM vouchers WHERE code_hash = $1 FOR UPDATE",
         code_hash(&code)
     )
@@ -343,8 +359,14 @@ pub async fn redeem(
     if already.is_some() {
         return Err(VoucherError::AlreadyRedeemed);
     }
-    if v.closed || v.redeemed_count >= v.max_redemptions {
-        return Err(VoucherError::NotRedeemable);
+    if v.disabled {
+        return Err(VoucherError::Ended(None));
+    }
+    if v.expired {
+        return Err(VoucherError::Ended(v.expires_at));
+    }
+    if v.redeemed_count >= v.max_redemptions {
+        return Err(VoucherError::UsedUp);
     }
     let Credited {
         transfer_id,

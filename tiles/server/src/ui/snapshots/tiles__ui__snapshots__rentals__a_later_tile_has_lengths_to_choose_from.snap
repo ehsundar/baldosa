@@ -1,0 +1,199 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(first_tile::confirm(&c, &v, &ad, \"Ana\", None, None))"
+---
+{
+  "bui": "1.7",
+  "id": "first_tile",
+  "route": "/rent/3/-4/with/01930000-0000-7000-8000-0000000001f5",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "refresh": {
+    "keys": [
+      "tile:3:-4",
+      "wallet",
+      "my_tiles"
+    ]
+  },
+  "body": [
+    {
+      "type": "text",
+      "text": "Light your tile",
+      "style": "title",
+      "tone": "default"
+    },
+    {
+      "type": "text",
+      "text": "One coin lights your tile for one day.",
+      "style": "body",
+      "tone": "secondary"
+    },
+    {
+      "type": "form",
+      "id": "first_tile",
+      "children": [
+        {
+          "type": "hidden",
+          "name": "x",
+          "value": 3
+        },
+        {
+          "type": "hidden",
+          "name": "y",
+          "value": -4
+        },
+        {
+          "type": "hidden",
+          "name": "listing_id",
+          "value": "01930000-0000-7000-8000-0000000001f5"
+        },
+        {
+          "type": "choice",
+          "name": "days",
+          "label": "How long",
+          "options": [
+            {
+              "value": "7",
+              "label": "7 days",
+              "detail": "7 coins",
+              "shows": [
+                {
+                  "type": "squares",
+                  "label": "7 days of light",
+                  "style": "days",
+                  "value": 0,
+                  "total": 30,
+                  "added": 7
+                },
+                {
+                  "type": "key_value",
+                  "items": [
+                    {
+                      "label": "Comes down",
+                      "value": {
+                        "type": "text",
+                        "value": "Tue 8 December"
+                      }
+                    },
+                    {
+                      "label": "Coins left after",
+                      "value": {
+                        "type": "text",
+                        "value": "33"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "label": "Light it for 7 coins",
+                  "style": "primary",
+                  "action": {
+                    "type": "submit",
+                    "action_id": "rental.create"
+                  }
+                }
+              ]
+            },
+            {
+              "value": "14",
+              "label": "14 days",
+              "detail": "14 coins",
+              "shows": [
+                {
+                  "type": "squares",
+                  "label": "14 days of light",
+                  "style": "days",
+                  "value": 0,
+                  "total": 30,
+                  "added": 14
+                },
+                {
+                  "type": "key_value",
+                  "items": [
+                    {
+                      "label": "Comes down",
+                      "value": {
+                        "type": "text",
+                        "value": "Tue 15 December"
+                      }
+                    },
+                    {
+                      "label": "Coins left after",
+                      "value": {
+                        "type": "text",
+                        "value": "26"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "label": "Light it for 14 coins",
+                  "style": "primary",
+                  "action": {
+                    "type": "submit",
+                    "action_id": "rental.create"
+                  }
+                }
+              ]
+            },
+            {
+              "value": "30",
+              "label": "30 days",
+              "detail": "30 coins",
+              "shows": [
+                {
+                  "type": "squares",
+                  "label": "30 days of light",
+                  "style": "days",
+                  "value": 0,
+                  "total": 30,
+                  "added": 30
+                },
+                {
+                  "type": "key_value",
+                  "items": [
+                    {
+                      "label": "Comes down",
+                      "value": {
+                        "type": "text",
+                        "value": "Thu 31 December"
+                      }
+                    },
+                    {
+                      "label": "Coins left after",
+                      "value": {
+                        "type": "text",
+                        "value": "10"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "label": "Light it for 30 coins",
+                  "style": "primary",
+                  "action": {
+                    "type": "submit",
+                    "action_id": "rental.create"
+                  }
+                }
+              ]
+            }
+          ],
+          "style": "segmented",
+          "value": "30",
+          "required": true
+        }
+      ],
+      "submit": {
+        "type": "submit",
+        "action_id": "rental.create"
+      }
+    }
+  ]
+}

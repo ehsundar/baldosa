@@ -13,6 +13,7 @@
 //! | `/admin/wallet` | coins issued, held, spent; the ledger check |
 //! | `/admin/wallet/accounts?q`, `/admin/wallet/accounts/{user}` | find a person; their history; grant coins |
 //! | `/admin/wallet/vouchers`, `…/new`, `…/{id}` | vouchers; create; disable |
+//! | `/admin/wallet/requests`, `…/{id}` | "Ask for coins": open first; give coins or not |
 //! | `/admin/wallet/holds?status` | apps' holds |
 
 pub mod actions;
@@ -38,7 +39,7 @@ use crate::{
     error::ApiError,
     shop::{self, invoices},
     subscribers::Registry,
-    wallet::{self, check, holds, vouchers},
+    wallet::{self, check, holds, requests, vouchers},
 };
 
 /// The store's section of the admin site. A new admin screen gets its entry here.
@@ -52,6 +53,7 @@ pub fn admin_section() -> bui_server::admin::Section {
         .entry("Invoices", "/admin/invoices", Icon::Ticket)
         .entry("Wallet", "/admin/wallet", Icon::Wallet)
         .entry("Accounts", "/admin/wallet/accounts", Icon::User)
+        .entry("Asked for coins", "/admin/wallet/requests", Icon::Mail)
         .entry("Vouchers", "/admin/wallet/vouchers", Icon::Gift)
         .entry("Holds", "/admin/wallet/holds", Icon::Lock)
 }
@@ -103,6 +105,8 @@ pub async fn build(
         ["admin", "wallet", "vouchers"] => voucher_list(ctx).await,
         ["admin", "wallet", "vouchers", "new"] => Ok(voucher_form(ctx)),
         ["admin", "wallet", "vouchers", id] => voucher(ctx, uuid(id)?).await,
+        ["admin", "wallet", "requests"] => request_list(ctx).await,
+        ["admin", "wallet", "requests", id] => request(ctx, uuid(id)?).await,
         ["admin", "wallet", "holds"] => hold_list(ctx, q("status")).await,
         _ => Err(ApiError::NotFound),
     }
@@ -1166,6 +1170,110 @@ async fn voucher(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
     .title("Voucher")
     .refresh_on([key()])
     .body(body))
+}
+
+/// Who asked: their name, else their address, else their id.
+fn asker(r: &requests::CoinRequest) -> String {
+    r.name
+        .clone()
+        .or_else(|| r.email.clone())
+        .unwrap_or_else(|| r.user_id.to_string())
+}
+
+fn request_badge(r: &requests::CoinRequest) -> bui::Badge {
+    match (r.status.as_str(), r.amount) {
+        ("open", _) => badge("Waiting", Tone::Warning),
+        (_, Some(n)) => badge(
+            format!("Gave {}", currency::format(COIN, n)),
+            Tone::Positive,
+        ),
+        _ => badge("Not this time", Tone::Neutral),
+    }
+}
+
+async fn request_list(ctx: &Ctx) -> Result<Screen, ApiError> {
+    let rows = requests::list(ctx.db(), ctx.config().limits.admin.page_size)
+        .await?
+        .into_iter()
+        .map(|r| {
+            row(asker(&r))
+                .subtitle(r.reason.clone())
+                .badge(request_badge(&r))
+                .action(Action::navigate(format!("/admin/wallet/requests/{}", r.id)))
+        })
+        .collect();
+    Ok(
+        Screen::push("store_admin_requests", "/admin/wallet/requests")
+            .title("Asked for coins")
+            .refresh_on([key()])
+            .body(ui![
+                list(rows).empty(empty_state("Nobody has asked yet").icon(Icon::Mail))
+            ]),
+    )
+}
+
+async fn request(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+    let r = requests::get(ctx.db(), id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let balance = wallet::ledger::balance_of(ctx.db(), r.user_id).await?;
+    let mut body: Vec<Component> = ui![
+        text(r.reason.clone()),
+        key_value(vec![
+            ("Asked".to_owned(), when(r.created_at)),
+            ("Has now".to_owned(), DisplayValue::coins(balance)),
+        ]),
+        row("Their coins")
+            .icon(Icon::Wallet)
+            .action(Action::navigate(format!(
+                "/admin/wallet/accounts/{}",
+                r.user_id
+            ))),
+    ];
+    let s = Screen::push(
+        "store_admin_request",
+        format!("/admin/wallet/requests/{id}"),
+    )
+    .title(asker(&r))
+    .refresh_on([key()]);
+    if r.status != "open" {
+        body.push(request_badge(&r).into());
+        body.extend(r.answer.map(|a| text(a).tone(TextTone::Secondary).into()));
+        return Ok(s.body(body));
+    }
+    let amounts = &ctx.config().coins.request_amounts;
+    let options = amounts
+        .iter()
+        .map(|n| option(n.to_string(), currency::format(COIN, *n)))
+        .collect();
+    let mut amount = choice("amount", "How many", options)
+        .style(bui::ChoiceStyle::Segmented)
+        .required();
+    if let Some(n) = amounts.get(amounts.len() / 2) {
+        amount = amount.value(n.to_string());
+    }
+    let note = text_field("note", "A line to them")
+        .help("They get it by email with the answer.")
+        .max_len(max(ctx.config().limits.wallet.memo_chars));
+    let decline = button(
+        "Not this time",
+        Action::submit_form("admin.request.decline", "request"),
+    );
+    let id = hidden("id", id.to_string());
+    // Without amounts in the configuration, "not this time" is the only answer.
+    if amounts.is_empty() {
+        body.push(form("request", ui![note, id]).into());
+        return Ok(s.body(body).footer(ui![decline]));
+    }
+    body.push(form("request", ui![amount, note, id]).into());
+    Ok(s.body(body).footer(ui![
+        button(
+            "Give coins",
+            Action::submit_form("admin.request.give", "request")
+        )
+        .primary(),
+        decline,
+    ]))
 }
 
 const HOLD_STATUSES: [&str; 3] = ["held", "captured", "released"];

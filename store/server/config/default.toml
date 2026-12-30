@@ -51,6 +51,10 @@ api_base = "https://api.stripe.com"
 # Coins per major unit, as decimal strings (no floats near money). "coin": "auto:<currency>" =
 # ceil(minor amount × factor / 10^exponent), computed once when the revision is saved and stored with it.
 per_major_unit = { usd = "5", eur = "5.5", gbp = "6" }
+# "Ask for coins" (ADR-0066): people with this role get a message for every request, and answer it in the
+# admin with one of these amounts or none.
+alert_role = "admin"
+request_amounts = [15, 30, 60]
 
 [catalogue]
 # true: plans and products come only from the repository's store/catalogue.json, applied by
@@ -152,6 +156,10 @@ memo_chars = 200
 idempotency_key_chars = 256
 # Lines of history on the wallet screen.
 history_shown = 100
+# "Ask for coins": characters, and requests per member within so many days (one is open at a time).
+request_chars = 500
+requests_per_window = 5
+request_window_days = 30
 # Transfers or vouchers per call of the one-off ledger import (POST /internal/wallet/import…).
 import_batch_max = 1_000
 

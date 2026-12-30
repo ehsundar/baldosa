@@ -157,13 +157,13 @@ superseded_grace_secs = 86_400
 # Flat rate: price = coins_per_day × days (decision log: no duration discounts in v1; one coin a day,
 # so a coin reads as a day on the wall).
 coins_per_day  = 1
-# Durations offered by the buy flow, ascending; each at most limits.rentals.max_days and
-# limits.rentals.max_paid_ahead_days.
-durations_days = [7, 30, 60]
+# The usual lengths, ascending: what the screens offer first. Any number of days can be paid for within
+# limits.rentals.max_days and limits.rentals.max_paid_ahead_days (ADR-0065), and each of these too.
+durations_days = [7, 14, 30]
 # Renewal grace window after a rental ends: only the previous renter may renew.
 grace_days     = 3
-# A person's first tile is always for this many days, with no length to choose (one of durations_days;
-# coins.welcome_bonus pays for it). 0 = no first-tile path: everyone gets the buy screen.
+# A person's first tile is for this many days, or for as long as fewer coins last, with no length to
+# choose (one of durations_days; coins.welcome_bonus pays for it). 0 = no first-tile path: everyone gets the buy screen.
 first_tile_days = 30
 
 [coins]

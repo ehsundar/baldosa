@@ -4,7 +4,14 @@ import { ApiClient, type SessionUser } from '../api';
 import type { Screen } from '@ehsandar/bui';
 import { AuthController } from './auth';
 import type { Tile } from '../grid/math';
-import { Navigator, SIGN_IN_ROUTE, screenSearch, urlForRoute, type WallPort } from './navigator';
+import {
+  codeRoute,
+  Navigator,
+  SIGN_IN_ROUTE,
+  screenSearch,
+  urlForRoute,
+  type WallPort,
+} from './navigator';
 
 /** A History stand-in: `back()` moves the index and calls `onPop` like a `popstate` would. */
 class FakeHistory {
@@ -361,5 +368,10 @@ describe('Navigator', () => {
       '/listing/edit?rental=r-1&fixture=64',
     );
     expect(urlForRoute('/me', '')).toBe('/me');
+  });
+
+  it('opens the code screen for a link to a code', () => {
+    expect(codeRoute('/code/SPRING30')).toBe('/coins/code?code=SPRING30');
+    expect(codeRoute('/coins')).toBeNull();
   });
 });

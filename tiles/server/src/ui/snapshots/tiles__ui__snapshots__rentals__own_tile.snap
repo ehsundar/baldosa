@@ -1,0 +1,95 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(tile::actions_screen(3, -4, super::occupant(id(1)), Some(&u), None,\nNone, Some((&r, NOW))))"
+---
+{
+  "bui": "1.7",
+  "id": "own_tile",
+  "route": "/tile/3/-4/actions",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "refresh": {
+    "keys": [
+      "tile:3:-4"
+    ]
+  },
+  "body": [
+    {
+      "type": "row",
+      "title": "27 days left",
+      "trailing": {
+        "type": "text",
+        "text": "until 28 December",
+        "tone": "secondary"
+      }
+    },
+    {
+      "type": "squares",
+      "label": "27 days left",
+      "style": "days",
+      "value": 27,
+      "total": 30
+    },
+    {
+      "type": "embed",
+      "route": "/stats/tiles/01930000-0000-7000-8000-0000000001f4",
+      "fallback": {
+        "type": "text",
+        "text": "How often it was opened can't be shown right now.",
+        "style": "caption",
+        "tone": "secondary"
+      }
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Keep it up longer",
+      "style": "primary",
+      "action": {
+        "type": "navigate",
+        "route": "/rent/3/-4"
+      },
+      "icon": "clock"
+    },
+    {
+      "type": "hstack",
+      "spacing": "m",
+      "align": "start",
+      "children": [
+        {
+          "type": "button",
+          "label": "Edit",
+          "style": "secondary",
+          "action": {
+            "type": "navigate",
+            "route": "/content/documents/01930000-0000-7000-8000-0000000001f4/edit"
+          },
+          "icon": "edit"
+        },
+        {
+          "type": "button",
+          "label": "Take down",
+          "style": "secondary",
+          "action": {
+            "type": "call",
+            "action_id": "rental.take_down",
+            "params": {
+              "rental_id": "01930000-0000-7000-8000-0000000002bc"
+            }
+          },
+          "confirm": {
+            "title": "Take it down?",
+            "message": "Your picture goes to Saved pictures and the tile becomes free. The 27 days left are not returned as coins.",
+            "confirm_label": "Take it down",
+            "cancel_label": "Leave it up",
+            "destructive": true
+          }
+        }
+      ]
+    }
+  ]
+}

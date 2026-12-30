@@ -162,6 +162,10 @@ impl std::fmt::Debug for StripeConfig {
 pub struct CoinsConfig {
     /// Coins per major unit of a currency, as a decimal string.
     pub per_major_unit: BTreeMap<String, String>,
+    /// Identity's role whose people get a message when somebody asks for coins.
+    pub alert_role: String,
+    /// What they can answer with, ascending.
+    pub request_amounts: Vec<i64>,
 }
 
 /// Where plans and products come from (store/docs/store.md §3.2).
@@ -312,6 +316,11 @@ pub struct WalletLimits {
     pub memo_chars: usize,
     pub idempotency_key_chars: usize,
     pub history_shown: i64,
+    /// Characters of "Ask for coins".
+    pub request_chars: usize,
+    /// Requests per member within `request_window_days`.
+    pub requests_per_window: i64,
+    pub request_window_days: i64,
     pub import_batch_max: usize,
 }
 
@@ -461,6 +470,18 @@ impl Config {
     fn assess(&mut self) {
         let mut problems = Vec::new();
         let mut add = |part: Part, message: String| problems.push(Problem { part, message });
+        // "Ask for coins".
+        let most = self.limits.wallet.admin_grant_max;
+        let offered = self.coins.request_amounts.len();
+        self.coins
+            .request_amounts
+            .retain(|n| (1..=most).contains(n));
+        if self.coins.request_amounts.len() < offered || offered == 0 {
+            add(
+                Part::Degraded("coin requests"),
+                format!("coins.request_amounts must list amounts from 1 to {most}"),
+            );
+        }
         // Payments.
         if self.production() && self.payments.provider == ProviderKind::Dev {
             add(

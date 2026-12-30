@@ -63,6 +63,10 @@ export function publicTileUrl(cdnBaseUrl: string, tile: ChunkTile, major: number
   return `${cdnBaseUrl}/l/${encodeURIComponent(tile.listing)}/r${tile.rev}.bui-${major}.json`;
 }
 
+/** The owner's part: its body stands in place of what everybody sees (`tile::OWN_TILE` on the server). */
+const OWN_TILE = 'own_tile';
+const EDIT_ROUTE = /^\/content\/documents\/[^/]+\/edit$/u;
+
 /** The navigation target of a toolbar item, if it has one. */
 function navigatesTo(c: Component): string | null {
   const action = (c as { action?: { type?: string; route?: string } }).action;
@@ -71,7 +75,8 @@ function navigatesTo(c: Component): string | null {
 
 /**
  * Merges a viewer-specific part into a sheet (body and toolbar appended, footer replaced, keys added). A part's
- * toolbar item that goes where one of the sheet's already goes is dropped (the CMS's "Edit ad").
+ * toolbar item that goes where one of the sheet's already goes is dropped. On one's own tile the part's body
+ * replaces the sheet's, and Edit stands in its footer only.
  */
 export function mergePart(sheet: Screen, part: Screen | null): Screen {
   if (!part) return sheet;
@@ -82,8 +87,10 @@ export function mergePart(sheet: Screen, part: Screen | null): Screen {
     const r = navigatesTo(c);
     return r === null || !routes.has(r);
   });
-  const toolbar: Component[] = [...(sheet.toolbar ?? []), ...extra];
-  const body = [...(sheet.body ?? []), ...(part.body ?? [])];
+  const own = part.id === OWN_TILE;
+  const kept = (sheet.toolbar ?? []).filter((c) => !own || !EDIT_ROUTE.test(navigatesTo(c) ?? ''));
+  const toolbar: Component[] = [...kept, ...extra];
+  const body = own ? (part.body ?? []) : [...(sheet.body ?? []), ...(part.body ?? [])];
   const merged: Screen = { ...sheet, body, toolbar, footer: part.footer ?? [] };
   if (keys.length > 0 || sheet.refresh) {
     merged.refresh = { ...(sheet.refresh ?? {}), keys };

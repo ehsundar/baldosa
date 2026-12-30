@@ -1,0 +1,105 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: screen(12)
+---
+{
+  "bui": "1.7",
+  "id": "first_tile",
+  "route": "/rent/3/-4/with/01930000-0000-7000-8000-0000000001f5",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "refresh": {
+    "keys": [
+      "tile:3:-4",
+      "wallet",
+      "my_tiles"
+    ]
+  },
+  "body": [
+    {
+      "type": "text",
+      "text": "Not quite a month",
+      "style": "title",
+      "tone": "default"
+    },
+    {
+      "type": "text",
+      "text": "You have 12 coins, so this tile can shine for 12 days. Add more days whenever you like.",
+      "style": "body",
+      "tone": "secondary"
+    },
+    {
+      "type": "squares",
+      "label": "12 of 30 days",
+      "style": "days",
+      "value": 12,
+      "total": 30
+    },
+    {
+      "type": "key_value",
+      "items": [
+        {
+          "label": "Comes down",
+          "value": {
+            "type": "text",
+            "value": "Sun 13 December"
+          }
+        }
+      ]
+    },
+    {
+      "type": "form",
+      "id": "first_tile",
+      "children": [
+        {
+          "type": "hidden",
+          "name": "x",
+          "value": 3
+        },
+        {
+          "type": "hidden",
+          "name": "y",
+          "value": -4
+        },
+        {
+          "type": "hidden",
+          "name": "listing_id",
+          "value": "01930000-0000-7000-8000-0000000001f5"
+        },
+        {
+          "type": "hidden",
+          "name": "days",
+          "value": "12"
+        }
+      ],
+      "submit": {
+        "type": "submit",
+        "action_id": "rental.create"
+      }
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Light it for 12 days",
+      "style": "primary",
+      "action": {
+        "type": "submit",
+        "action_id": "rental.create",
+        "form": "first_tile"
+      }
+    },
+    {
+      "type": "button",
+      "label": "Get more coins first",
+      "style": "secondary",
+      "action": {
+        "type": "navigate",
+        "route": "/coins"
+      }
+    }
+  ]
+}

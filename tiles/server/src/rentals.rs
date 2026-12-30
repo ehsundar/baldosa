@@ -85,10 +85,9 @@ fn sqlstate(e: &sqlx::Error) -> Option<String> {
 }
 
 /// `[pricing]` as the rules see it.
-pub fn pricing(config: &Config) -> Pricing<'_> {
+pub fn pricing(config: &Config) -> Pricing {
     Pricing {
         coins_per_day: config.pricing.coins_per_day,
-        durations_days: &config.pricing.durations_days,
         grace_days: config.pricing.grace_days,
     }
 }
@@ -158,10 +157,9 @@ pub struct RenewRequest {
     pub pay_with: PayWith,
 }
 
-/// The price of `days` paid `with`: coins at `[pricing]` (offered durations only), or 0 for a pass,
-/// whose days need not be an offered duration but must respect the caps.
+/// The price of `days` paid `with`: coins at `[pricing]`, or 0 for a pass.
 fn price_of(
-    pricing: &Pricing<'_>,
+    pricing: &Pricing,
     caps: &RentalCaps,
     days: u32,
     with: PayWith,
@@ -169,7 +167,7 @@ fn price_of(
     Ok(match with {
         PayWith::Coins => pricing.quote(days, caps)?,
         PayWith::Pass => {
-            rules::check_pass_days(days, caps)?;
+            rules::check_days(days, caps)?;
             0
         }
     })
@@ -375,7 +373,7 @@ pub async fn create_in(
     }
     let active = repo::active_count(db, user, t).await?;
     rules::check_active_cap(u32::try_from(active).unwrap_or(u32::MAX), &caps)?;
-    let memo = format!("Tile {x}, {y} · {} days", req.days);
+    let memo = memo(db, req.listing, (x, y), &days_words(req.days)).await?;
     let hold = place_hold(client, "rent", user, price, &memo).await?;
     let result = create_tx(db, config, client, user, req, key, now, Some(&hold)).await;
     finish_hold(db, config, client, &hold, &result).await;
@@ -702,6 +700,30 @@ async fn replay_renew_hold(
     }))
 }
 
+fn days_words(days: u32) -> String {
+    match days {
+        1 => "1 day".to_owned(),
+        n => format!("{n} days"),
+    }
+}
+
+/// What the member's coins history says: "Glaze workshop, 30 days", or the tile when nothing hangs there.
+async fn memo(
+    db: &PgPool,
+    listing: Option<Uuid>,
+    (x, y): (i32, i32),
+    what: &str,
+) -> Result<String, sqlx::Error> {
+    let title = match listing {
+        Some(id) => crate::repo::listings::get(db, id).await?.map(|l| l.title),
+        None => None,
+    };
+    Ok(match title.filter(|t| !t.trim().is_empty()) {
+        Some(title) => format!("{title}, {what}"),
+        None => format!("Tile {x}, {y}, {what}"),
+    })
+}
+
 /// The renewal's price and memo, after the checks that need no lock (the transaction repeats them
 /// under its locks): the rental is the member's and renewable, and the new end respects the caps.
 async fn precheck_renewal(
@@ -734,7 +756,13 @@ async fn precheck_renewal(
     )?;
     Ok((
         price,
-        format!("Tile {}, {} · extended by {} days", r.x, r.y, req.days),
+        memo(
+            db,
+            r.listing_id,
+            (r.x, r.y),
+            &format!("{} more", days_words(req.days)),
+        )
+        .await?,
     ))
 }
 
@@ -932,6 +960,85 @@ async fn renew_now(
         queued,
         replayed: false,
     }))
+}
+
+/// What [`take_down`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TakenDown {
+    pub rental: Rental,
+    pub queued: Queued,
+}
+
+/// Takes the member's tile down before its time (`rental.take_down`, ADR-0065): the rental is `cancelled`,
+/// which frees the tile at once, and its ad is theirs to put up again. No coins come back. Locks and
+/// retries like [`renew`]. One that is over already is no such rental.
+pub async fn take_down(
+    db: &PgPool,
+    config: &Config,
+    user: Uuid,
+    rental: Uuid,
+) -> Result<TakenDown, RentError> {
+    let mut retries = config.database.deadlock_retries;
+    loop {
+        match take_down_once(db, config, user, rental).await {
+            Ok(Some(done)) => return Ok(done),
+            Err(RentError::Database(e)) if crate::db::is_deadlock(&e) && retries > 0 => {
+                tracing::info!(%rental, "rental.take_down was a deadlock victim; retrying");
+            }
+            Ok(None) if retries > 0 => {}
+            Ok(None) => {
+                return Err(
+                    anyhow::anyhow!("rental {rental} kept changing while taken down").into(),
+                );
+            }
+            Err(e) => return Err(e),
+        }
+        retries -= 1;
+    }
+}
+
+/// One attempt of [`take_down`]; `Ok(None)` when the rental's listing changed before it was locked.
+async fn take_down_once(
+    db: &PgPool,
+    config: &Config,
+    user: Uuid,
+    rental: Uuid,
+) -> Result<Option<TakenDown>, RentError> {
+    let mut tx = db.begin().await?;
+    members::lock(&mut tx, user).await?;
+    let shown = match repo::get(&mut *tx, rental).await? {
+        Some(r) if r.renter_id == user => r.listing_id,
+        _ => return Err(RentError::NoSuchRental),
+    };
+    if let Some(listing) = shown {
+        listings::lock(&mut tx, listing).await?;
+    }
+    let r = match repo::lock(&mut tx, rental).await? {
+        Some(r) if matches!(r.status.as_str(), "active" | "grace") => r,
+        _ => return Err(RentError::NoSuchRental),
+    };
+    if r.listing_id != shown {
+        return Ok(None);
+    }
+    repo::cancel(&mut *tx, r.id).await?;
+    let swept = repo::Swept {
+        id: r.id,
+        renter_id: r.renter_id,
+        x: r.x,
+        y: r.y,
+        listing_id: r.listing_id,
+    };
+    ended_event(&mut tx, &config.limits.bus, &swept, "cancelled").await?;
+    let listings: Vec<Uuid> = r.listing_id.into_iter().collect();
+    let queued = outbox::rental_changed(
+        &Queue::new(&config.limits.bus),
+        &mut tx,
+        &listings,
+        &[(r.x, r.y)],
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Some(TakenDown { rental: r, queued }))
 }
 
 fn paid_with_name(p: PayWith) -> &'static str {

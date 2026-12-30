@@ -262,13 +262,18 @@
               "null"
             ]
           },
+          "saved_pictures": {
+            "description": "They have pictures that are not on the wall: a free tile leads to those instead of the picker.",
+            "type": "boolean"
+          },
           "tiles_need_you": {
             "description": "One of their tiles comes down within `limits.rentals.warn_days`, or is being held for them.",
             "type": "boolean"
           }
         },
         "required": [
-          "tiles_need_you"
+          "tiles_need_you",
+          "saved_pictures"
         ],
         "type": "object"
       },

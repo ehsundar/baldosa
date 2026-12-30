@@ -223,6 +223,18 @@ async fn archiving_hides_items(pool: PgPool) {
     );
 }
 
+/// Whether the switch called `name` is on, anywhere in `v`; `None` when there is none.
+fn switch(v: &Value, name: &str) -> Option<bool> {
+    match v {
+        Value::Object(o) if o.get("name").is_some_and(|n| n == name) => {
+            o.get("value").and_then(Value::as_bool)
+        }
+        Value::Object(o) => o.values().find_map(|c| switch(c, name)),
+        Value::Array(a) => a.iter().find_map(|c| switch(c, name)),
+        _ => None,
+    }
+}
+
 #[sqlx::test(migrations = false)]
 async fn preferences_are_shown_and_saved(pool: PgPool) {
     let s = state(&pool).await;
@@ -239,18 +251,12 @@ async fn preferences_are_shown_and_saved(pool: PgPool) {
         "transactional messages are not a choice"
     );
     // Defaults: service on, marketing off.
-    assert!(
-        text.contains(r#""name":"service.email","type":"toggle","value":true"#),
-        "{text}"
-    );
-    assert!(
-        text.contains(r#""name":"marketing.email","type":"toggle","value":false"#),
-        "{text}"
-    );
+    assert!(switch(&v, "service.email") == Some(true), "{text}");
+    assert!(switch(&v, "marketing.email") == Some(false), "{text}");
     assert!(
         text.contains("On your mosaic devices")
-            && text.contains(r#""name":"service.device","type":"toggle","value":true"#)
-            && text.contains(r#""name":"marketing.device","type":"toggle","value":false"#),
+            && switch(&v, "service.device") == Some(true)
+            && switch(&v, "marketing.device") == Some(false),
         "{text}"
     );
     let (status, _) = screen(&s, ana, "tiles.inbox.read", "/inbox/preferences").await;
@@ -284,10 +290,7 @@ async fn preferences_are_shown_and_saved(pool: PgPool) {
         ]
     );
     let (_, v) = screen(&s, ana, MEMBER, "/inbox/preferences").await;
-    assert!(
-        v.to_string()
-            .contains(r#""name":"marketing.email","type":"toggle","value":true"#)
-    );
+    assert!(switch(&v, "marketing.email") == Some(true));
     let forbidden = act(
         &s,
         ana,

@@ -1,0 +1,28 @@
+# The answer to "Ask for coins" when it is yes (ADR-0066, store/docs/store.md §7).
+id = "store.coins-given"
+name = "Coins given"
+category = "transactional"
+channels = ["inbox", "email"]
+link = "{{app_url}}"
+
+[[params]]
+name = "amount"
+type = "integer"
+min = 1
+
+# A line from the person who answered.
+[[params]]
+name = "note"
+type = "text"
+max_len = 200
+required = false
+
+# Where the coins are used: "My tiles", with the pictures that wait there.
+[[params]]
+name = "app_url"
+type = "url"
+
+[sample]
+amount = 30
+note = "Looking forward to the kiln!"
+app_url = "https://baldosa.app/tiles/me/tiles"

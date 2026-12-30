@@ -40,7 +40,7 @@ expression: "checked(me::screen(&config(), &user(true)))"
         {
           "type": "row",
           "title": "My tiles",
-          "subtitle": "Your tiles and listings",
+          "subtitle": "What you have put up",
           "leading": {
             "type": "icon",
             "icon": "grid"
@@ -52,15 +52,15 @@ expression: "checked(me::screen(&config(), &user(true)))"
         },
         {
           "type": "row",
-          "title": "Wallet",
-          "subtitle": "Your coins",
+          "title": "Coins",
+          "subtitle": "Yours, a code, and asking for more",
           "leading": {
             "type": "icon",
-            "icon": "wallet"
+            "icon": "coin"
           },
           "action": {
             "type": "navigate",
-            "route": "/wallet"
+            "route": "/coins"
           }
         },
         {

@@ -1,12 +1,19 @@
-//! `/me/tiles` ("My tiles", linked from `/me`): the member's live rentals and archived listings.
+//! `/me/tiles` ("My tiles"): what a member has on the wall, what is held for them, and the pictures that
+//! came down. Sorted by what comes down first; a tile that comes down within `limits.rentals.warn_days` says
+//! so and has its button here.
 
 use bui::{Screen, build::*};
 use futures::future::BoxFuture;
+use tiles_core::{
+    passes::day_count,
+    rentals::{self as rules, DAY_SECS},
+};
 use time::OffsetDateTime;
 
 use uuid::Uuid;
 
 use crate::{
+    config::Config,
     error::ApiError,
     repo::{
         listings::{self, OwnListing},
@@ -15,25 +22,25 @@ use crate::{
     ui::{RouteParams, UiCtx},
 };
 
-use super::{short_date, tile::SheetUrls};
+use super::{long_day, rent, tile::SheetUrls};
 
-/// The row's leading thumbnail: the tile picture, else the tile colour, else `fallback`.
-fn thumbnail(
-    urls: &SheetUrls,
-    title: &str,
-    image: Option<Uuid>,
-    accent: Option<&str>,
-    fallback: Icon,
-) -> RowLeading {
-    if let Some(id) = image {
+/// Where `id`'s picture is, at the size of a card.
+pub(super) fn picture_url(urls: &SheetUrls, id: Uuid) -> String {
+    format!("{}/i/{id}/{}.webp", urls.cdn_base_url, urls.detail_px)
+}
+
+/// The card's picture, else the tile colour, else an icon.
+fn thumbnail(urls: &SheetUrls, t: &MyTile) -> RowLeading {
+    if let Some(id) = t.tile_image_id {
         return RowLeading::Image {
-            url: format!("{}/i/{id}/{}.webp", urls.cdn_base_url, urls.detail_px),
-            alt: title.to_owned(),
+            url: picture_url(urls, id),
+            alt: String::new(),
+            large: true,
         };
     }
-    match accent.and_then(Colour::parse) {
+    match t.accent.as_deref().and_then(Colour::parse) {
         Some(colour) => RowLeading::Colour { colour },
-        None => RowLeading::Icon { icon: fallback },
+        None => RowLeading::Icon { icon: Icon::Grid },
     }
 }
 
@@ -50,106 +57,160 @@ pub fn build<'a>(ctx: &'a UiCtx, _: &'a RouteParams) -> BoxFuture<'a, Result<Scr
         let page = i64::from(ctx.config().limits.api.list_page_size);
         let tiles = rentals::live_of(db, user.user_id, now).await?;
         let archived = listings::archived_of(db, user.user_id, now, page).await?;
-        Ok(screen(
-            &SheetUrls::from(ctx.config()),
-            &tiles,
-            &archived,
-            now,
-        ))
+        // Only the empty screen says how many coins there are.
+        let balance = if tiles.is_empty() {
+            match ctx.state.wallet.balance(user.user_id).await {
+                Ok(b) => Some(b),
+                Err(e) => {
+                    tracing::warn!(error = %e, "wallet balance unavailable");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        Ok(screen(ctx.config(), &tiles, &archived, balance, now))
     })
+}
+
+/// One tile: its picture, how long it is lit as a strip of a month, and what it needs.
+fn tile_card(urls: &SheetUrls, t: &MyTile, warn_days: u32, now: OffsetDateTime) -> Component {
+    let (end, now) = (t.end.unix_timestamp(), now.unix_timestamp());
+    let left = rules::days_left(end, now);
+    let held = left == 0;
+    let ending = !held && end - now < i64::from(warn_days) * DAY_SECS;
+    let subtitle = match left {
+        0 => format!(
+            "Off the wall. The tile is yours until {}.",
+            long_day(t.blocked_until)
+        ),
+        1 if end - now < DAY_SECS && same_day(end, now) => "Comes down today".to_owned(),
+        1 => "Comes down tomorrow".to_owned(),
+        n => format!("{} left, until {}", day_count(n), long_day(t.end)),
+    };
+    let title = t
+        .title
+        .clone()
+        .unwrap_or_else(|| "Nothing on it yet".to_owned());
+    let to_keep = Action::navigate(format!("/rent/{}/{}", t.x, t.y));
+    let open = match (held, t.listing_id) {
+        (true, _) => to_keep.clone(),
+        (false, Some(_)) => Action::navigate(format!("/tile/{}/{}", t.x, t.y)),
+        (false, None) => Action::navigate(rent::ad_picker_route(t.rental_id)),
+    };
+    let mut children = ui![row(title)
+        .leading(thumbnail(urls, t))
+        .subtitle(subtitle.clone())
+        .action(open)];
+    if !held {
+        children.push(
+            squares(subtitle, left.min(MONTH), MONTH)
+                .style(SquaresStyle::Line)
+                .into(),
+        );
+    }
+    if held {
+        children.push(button("Light it again", to_keep).primary().into());
+    } else if ending {
+        children.push(button("Keep it up", to_keep).primary().into());
+    }
+    let c = card(children);
+    if held || ending {
+        c.tone(Tone::Danger).into()
+    } else {
+        c.into()
+    }
+}
+
+/// Squares in the strip.
+const MONTH: u32 = 30;
+
+/// Whether two instants are on one day (UTC, like every day the app names).
+fn same_day(a: i64, b: i64) -> bool {
+    a.div_euclid(DAY_SECS) == b.div_euclid(DAY_SECS)
 }
 
 /// The screen (pure: snapshot-tested).
 pub fn screen(
-    urls: &SheetUrls,
+    config: &Config,
     tiles: &[MyTile],
     archived: &[OwnListing],
+    balance: Option<i64>,
     now: OffsetDateTime,
 ) -> Screen {
-    let tile_rows: Vec<Row> = tiles
+    let urls = SheetUrls::from(config);
+    let warn = config.limits.rentals.warn_days;
+    let (up, held): (Vec<&MyTile>, Vec<&MyTile>) = tiles.iter().partition(|t| t.end > now);
+    let cards = |tiles: &[&MyTile]| -> Vec<Component> {
+        tiles
+            .iter()
+            .map(|t| tile_card(&urls, t, warn, now))
+            .collect()
+    };
+    let mut body: Vec<Component> = Vec::new();
+    if !held.is_empty() {
+        body.push(section("Held for you", cards(&held)).into());
+    }
+    if !up.is_empty() {
+        body.push(section("On the wall", cards(&up)).into());
+    }
+    if tiles.is_empty() {
+        let empty = empty_state("Nothing up yet").icon(Icon::Grid);
+        let days = rent::affordable(config, balance).min(rent::usual_most(config));
+        let empty = match balance {
+            Some(_) if days == 0 => {
+                empty.message("Your coins are used up. Here\u{2019}s how to get more.")
+            }
+            Some(b) => empty.message(format!(
+                "You have {}. That\u{2019}s one tile for {}.",
+                rent::coin_count(b),
+                day_count(days)
+            )),
+            None => empty,
+        };
+        if days == 0 {
+            body.push(empty.into());
+            body.push(rent::more_coins());
+        } else {
+            let find = button("Find a free tile", Action::navigate(NEW_TILE_ROUTE)).primary();
+            body.push(empty.button(find).into());
+        }
+    }
+    let saved: Vec<Picture> = archived
         .iter()
-        .map(|t| {
-            let title = t
-                .title
-                .clone()
-                .unwrap_or_else(|| "No listing yet".to_owned());
-            let subtitle = if t.end > now {
-                format!("Tile {}, {} · until {}", t.x, t.y, short_date(t.end))
+        .filter_map(|l| {
+            let image = picture_url(&urls, l.tile_image_id?);
+            // A picture we took down does not go up again; its page says why.
+            let action = if l.moderation == "hidden" {
+                Action::navigate(format!("/content/documents/{}/edit", l.id))
             } else {
-                format!(
-                    "Tile {}, {} · reset, extend by {}",
-                    t.x,
-                    t.y,
-                    short_date(t.blocked_until)
-                )
+                Action::call("rental.choose_tile").param(rent::LISTING_ID, l.id.to_string())
             };
-            let leading = thumbnail(
-                urls,
-                &title,
-                t.tile_image_id,
-                t.accent.as_deref(),
-                Icon::Grid,
-            );
-            let r = row(title)
-                .leading(leading)
-                .subtitle(subtitle)
-                .action(Action::navigate(format!("/rent/{}/{}", t.x, t.y)));
-            if t.end > now {
-                r
-            } else {
-                r.trailing(RowTrailing::Badge {
-                    text: "Reset".into(),
-                    tone: Tone::Warning,
-                })
-            }
+            Some(picture(image, l.title.clone(), action))
         })
         .collect();
-    let archived_rows: Vec<Row> = archived
-        .iter()
-        .map(|l| {
-            let r = row(l.title.clone())
-                .leading(thumbnail(
-                    urls,
-                    &l.title,
-                    l.tile_image_id,
-                    l.accent.as_deref(),
-                    Icon::Image,
-                ))
-                .action(Action::navigate(format!(
-                    "/content/documents/{}/edit",
-                    l.id
-                )));
-            if l.moderation == "hidden" {
-                r.subtitle("Hidden by a moderator")
-            } else {
-                r.subtitle("Not on the wall: pick it when you buy a tile")
-            }
-        })
-        .collect();
+    if !saved.is_empty() {
+        body.push(
+            section(
+                "Saved pictures",
+                ui![
+                    pictures(saved),
+                    button(
+                        "Edit or delete pictures",
+                        Action::navigate("/content/mine/tiles.ad")
+                    )
+                    .style(ButtonStyle::Plain),
+                ],
+            )
+            .into(),
+        );
+    }
     Screen::push("my_tiles", "/me/tiles")
         .title("My tiles")
-        .refresh_on([my_tiles_key()])
-        .body(ui![
-            section(
-                "On the wall",
-                ui![list(tile_rows).empty(
-                    empty_state("No tiles yet")
-                        .icon(Icon::Grid)
-                        .message("Pick an empty tile on the wall and buy it.")
-                )]
-            ),
-            section(
-                "Archived ads",
-                ui![list(archived_rows).empty(
-                    empty_state("Nothing archived")
-                        .icon(Icon::Image)
-                        .message("Ads of tiles that have reset wait here to be used again.")
-                )]
-            ),
-        ])
-        .footer(ui![button(
-            "My ads",
-            Action::navigate("/content/mine/tiles.ad")
-        )
-        .icon(Icon::Image)])
+        .refresh_on([my_tiles_key(), Key::wallet()])
+        .body(body)
 }
+
+/// A free tile to put a picture on. The web app finds one near where they look and starts there
+/// (`NEW_TILE_ROUTE` in its shell); elsewhere it is the wall.
+pub const NEW_TILE_ROUTE: &str = "/new";

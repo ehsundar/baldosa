@@ -4,8 +4,8 @@
  * origin), which comes back to `return_to`: the page they were on.
  */
 import { useState } from 'react';
-import { BuiIcon } from '@ehsandar/bui';
 import { Button } from '@ehsandar/bui/components/ui/button';
+import { GoogleMark } from './GoogleMark';
 
 export interface SignInServices {
   /** `/v1/config` `auth.sign_in_url`, e.g. `/auth/login?app=tiles`. */
@@ -27,11 +27,8 @@ export function makeSignIn(services: SignInServices) {
     const [leaving, setLeaving] = useState(false);
     const href = signInHref(services.signInUrl, services.returnTo());
     return (
-      <div className="flex flex-col gap-3">
-        <p className="text-sm text-muted-foreground">
-          One baldosa.app account signs you in to Baldosa and our other apps.
-        </p>
-        <Button asChild>
+      <div className="flex flex-col">
+        <Button asChild size="lg">
           <a
             href={href}
             aria-busy={leaving}
@@ -47,8 +44,8 @@ export function makeSignIn(services: SignInServices) {
               )(href);
             }}
           >
-            <BuiIcon icon="sign_in" />
-            Sign in
+            <GoogleMark />
+            Continue with Google
           </a>
         </Button>
       </div>

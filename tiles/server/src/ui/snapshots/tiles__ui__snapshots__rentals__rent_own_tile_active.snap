@@ -6,8 +6,12 @@ expression: "checked(rent::screen(&config(),\n&view(Availability::Yours(Phase::A
   "bui": "1.7",
   "id": "rent",
   "route": "/rent/3/-4",
-  "title": "Tile 3, -4",
-  "presentation": "push",
+  "title": "Keep it up longer",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
   "refresh": {
     "keys": [
       "tile:3:-4",
@@ -17,129 +21,158 @@ expression: "checked(rent::screen(&config(),\n&view(Availability::Yours(Phase::A
   },
   "body": [
     {
-      "type": "key_value",
-      "items": [
-        {
-          "label": "Tile",
-          "value": {
-            "type": "text",
-            "value": "3, -4"
-          }
-        },
-        {
-          "label": "Resets on",
-          "value": {
-            "type": "datetime",
-            "value": "2026-12-28T12:00:00Z",
-            "style": "date"
-          }
-        },
-        {
-          "label": "Listing",
-          "value": {
-            "type": "text",
-            "value": "Ana's bakery"
-          }
-        },
-        {
-          "label": "Your balance",
-          "value": {
-            "type": "coins",
-            "value": 900
-          }
-        }
-      ]
-    },
-    {
-      "type": "section",
+      "type": "form",
+      "id": "renew",
       "children": [
         {
-          "type": "row",
-          "title": "Edit your ad",
-          "subtitle": "Title, picture, text, link and colour",
-          "leading": {
-            "type": "icon",
-            "icon": "edit"
-          },
-          "action": {
-            "type": "navigate",
-            "route": "/content/documents/01930000-0000-7000-8000-0000000001f4/edit"
-          }
-        },
-        {
-          "type": "row",
-          "title": "Show another ad",
-          "subtitle": "Pick one of your ads or make a new one",
-          "leading": {
-            "type": "icon",
-            "icon": "image"
-          },
-          "action": {
-            "type": "navigate",
-            "route": "/content/pick/tiles.ad?then=rental.attach_ad&rental_id=01930000-0000-7000-8000-0000000002bc"
-          }
-        }
-      ]
-    },
-    {
-      "type": "section",
-      "title": "Extend",
-      "children": [
-        {
-          "type": "form",
-          "id": "renew",
-          "children": [
+          "type": "choice",
+          "name": "days",
+          "label": "How long",
+          "options": [
             {
-              "type": "choice",
-              "name": "days",
-              "label": "Extend by",
-              "options": [
+              "value": "7",
+              "label": "7 days",
+              "detail": "7 coins",
+              "shows": [
                 {
-                  "value": "7",
-                  "label": "7 days · resets on 4 Jan 2027",
-                  "detail": "Extended period: 7 coins"
+                  "type": "squares",
+                  "label": "27 days left, 7 more",
+                  "style": "days",
+                  "value": 27,
+                  "total": 60,
+                  "added": 7
                 },
                 {
-                  "value": "30",
-                  "label": "30 days · resets on 27 Jan 2027",
-                  "detail": "Extended period: 30 coins"
+                  "type": "key_value",
+                  "items": [
+                    {
+                      "label": "Comes down",
+                      "value": {
+                        "type": "text",
+                        "value": "Mon 4 January"
+                      }
+                    },
+                    {
+                      "label": "Coins left after",
+                      "value": {
+                        "type": "text",
+                        "value": "893"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "label": "Add 7 days for 7 coins",
+                  "style": "primary",
+                  "action": {
+                    "type": "submit",
+                    "action_id": "rental.renew"
+                  }
                 }
-              ],
-              "style": "list",
-              "value": "7",
-              "required": true
+              ]
             },
             {
-              "type": "hidden",
-              "name": "rental_id",
-              "value": "01930000-0000-7000-8000-0000000002bc"
+              "value": "14",
+              "label": "14 days",
+              "detail": "14 coins",
+              "shows": [
+                {
+                  "type": "squares",
+                  "label": "27 days left, 14 more",
+                  "style": "days",
+                  "value": 27,
+                  "total": 60,
+                  "added": 14
+                },
+                {
+                  "type": "key_value",
+                  "items": [
+                    {
+                      "label": "Comes down",
+                      "value": {
+                        "type": "text",
+                        "value": "Mon 11 January"
+                      }
+                    },
+                    {
+                      "label": "Coins left after",
+                      "value": {
+                        "type": "text",
+                        "value": "886"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "label": "Add 14 days for 14 coins",
+                  "style": "primary",
+                  "action": {
+                    "type": "submit",
+                    "action_id": "rental.renew"
+                  }
+                }
+              ]
+            },
+            {
+              "value": "33",
+              "label": "33 days",
+              "detail": "33 coins",
+              "shows": [
+                {
+                  "type": "squares",
+                  "label": "27 days left, 33 more",
+                  "style": "days",
+                  "value": 27,
+                  "total": 60,
+                  "added": 33
+                },
+                {
+                  "type": "key_value",
+                  "items": [
+                    {
+                      "label": "Comes down",
+                      "value": {
+                        "type": "text",
+                        "value": "Sat 30 January"
+                      }
+                    },
+                    {
+                      "label": "Coins left after",
+                      "value": {
+                        "type": "text",
+                        "value": "867"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "label": "Add 33 days for 33 coins",
+                  "style": "primary",
+                  "action": {
+                    "type": "submit",
+                    "action_id": "rental.renew"
+                  }
+                }
+              ]
             }
           ],
-          "submit": {
-            "type": "submit",
-            "action_id": "rental.renew"
-          }
+          "style": "segmented",
+          "value": "33",
+          "required": true
         },
         {
-          "type": "text",
-          "text": "Extending adds the days after the current reset date.",
-          "style": "caption",
-          "tone": "secondary"
+          "type": "hidden",
+          "name": "rental_id",
+          "value": "01930000-0000-7000-8000-0000000002bc"
         }
-      ]
-    }
-  ],
-  "footer": [
-    {
-      "type": "button",
-      "label": "Extend",
-      "style": "primary",
-      "action": {
+      ],
+      "submit": {
         "type": "submit",
-        "action_id": "rental.renew",
-        "form": "renew"
-      },
-      "icon": "refresh"
+        "action_id": "rental.renew"
+      }
     }
   ]
 }

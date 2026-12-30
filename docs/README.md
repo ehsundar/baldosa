@@ -204,6 +204,8 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0062](adr/0062-one-editor-in-bui.md) | One rich-text editor in BUI for every app, configured by the server, with Markdown as the stored format | Accepted |
 | [0063](adr/0063-the-first-tile-starts-on-the-device.md) | The first tile starts on the device: a picture is chosen, framed and seen in its place before anyone signs in; the draft stays in the browser until then | Accepted |
 | [0064](adr/0064-stats-count-from-the-bus.md) | Stats is an app that counts from the bus: the web sends events in batches, each becomes a message under the topic of its type; counts only, nobody's trail | Accepted |
+| [0065](adr/0065-any-number-of-days-and-taking-a-tile-down.md) | A tile is lit for any number of days, and its renter can take it down; no coins come back | Accepted |
+| [0066](adr/0066-coins-inside-an-app-and-asking-for-them.md) | The store answers the coins screens inside Baldosa; people can ask for coins, a person answers; messages to a role | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md).

@@ -19,7 +19,7 @@ describe('sign-in island', () => {
       navigate,
     });
     render(<SignIn />);
-    const link = screen.getByRole('link', { name: 'Sign in' });
+    const link = screen.getByRole('link', { name: 'Continue with Google' });
     expect(link.getAttribute('href')).toBe('/auth/login?app=tiles&return_to=%2Ftiles%2Fme');
     await userEvent.click(link);
     await userEvent.click(link);
