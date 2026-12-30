@@ -337,6 +337,8 @@ pub struct SweeperConfig {
     pub enabled: bool,
     /// Seconds between passes.
     pub interval_secs: u64,
+    /// How often the wall is measured for stats (`wall-measure`).
+    pub measure_secs: u64,
 }
 
 /// Rendering tile pictures and the daily media cleanup (`media/docs/media-pipeline.md` §6). Caps
@@ -590,8 +592,8 @@ impl Config {
                  be positive, and retry_max_secs ≥ retry_base_secs",
             );
         }
-        if self.sweeper.interval_secs == 0 {
-            return invalid("sweeper.interval_secs must be positive");
+        if self.sweeper.interval_secs == 0 || self.sweeper.measure_secs == 0 {
+            return invalid("sweeper.interval_secs and sweeper.measure_secs must be positive");
         }
         if let Err(e) = self
             .bus

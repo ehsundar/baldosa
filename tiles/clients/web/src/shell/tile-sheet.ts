@@ -14,8 +14,8 @@
  *   title) plus the actions part, until `baldosa tiles admin publish --all` writes the sheet.
  *
  * A part is an ordinary screen: its `toolbar` items are appended to the sheet's, its `footer` replaces
- * the sheet's, its `refresh.keys` are added, and its presentation is ignored, and so is its body, except on an
- * empty tile.
+ * the sheet's, its `refresh.keys` are added, its `body` comes after the sheet's (on an empty tile it replaces
+ * it), and its presentation is ignored.
  */
 import { HttpError, fetchPublicScreen, type ApiClient } from '../api';
 import { BUI_VERSION, type Component, type Screen } from '@ehsandar/bui';
@@ -70,7 +70,7 @@ function navigatesTo(c: Component): string | null {
 }
 
 /**
- * Merges a viewer-specific part into a sheet (toolbar appended, footer replaced, keys added). A part's
+ * Merges a viewer-specific part into a sheet (body and toolbar appended, footer replaced, keys added). A part's
  * toolbar item that goes where one of the sheet's already goes is dropped (the CMS's "Edit ad").
  */
 export function mergePart(sheet: Screen, part: Screen | null): Screen {
@@ -83,7 +83,8 @@ export function mergePart(sheet: Screen, part: Screen | null): Screen {
     return r === null || !routes.has(r);
   });
   const toolbar: Component[] = [...(sheet.toolbar ?? []), ...extra];
-  const merged: Screen = { ...sheet, toolbar, footer: part.footer ?? [] };
+  const body = [...(sheet.body ?? []), ...(part.body ?? [])];
+  const merged: Screen = { ...sheet, body, toolbar, footer: part.footer ?? [] };
   if (keys.length > 0 || sheet.refresh) {
     merged.refresh = { ...(sheet.refresh ?? {}), keys };
   }

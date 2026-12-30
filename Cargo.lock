@@ -570,6 +570,7 @@ dependencies = [
  "messaging",
  "mosaic",
  "serde",
+ "stats",
  "store",
  "tempfile",
  "tiles",
@@ -3711,6 +3712,31 @@ dependencies = [
  "libc",
  "psm",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "stats"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "bui",
+ "bui-server",
+ "bus",
+ "clap",
+ "figment",
+ "http-body-util",
+ "kit",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

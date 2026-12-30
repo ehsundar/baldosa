@@ -97,8 +97,8 @@ Public, viewer-independent screens (the tile sheet) are **pre-built by the publi
 bucket**; personalised screens and parts come from the API
 ([Published content §4](../../tiles/docs/published-content.md#4-server-driven-ui-on-static-files)). A *part* such as
 `/tile/{x}/{y}/actions` is an ordinary screen document: the client appends its `toolbar` items to the
-sheet's toolbar, replaces the sheet's `footer` with its `footer`, adds its `refresh.keys`, and ignores its
-presentation. It ignores the `body` too, except on a tile without an ad: there the part's `body`, if it has one
+sheet's toolbar and its `body` to the sheet's body, replaces the sheet's `footer` with its `footer`, adds its
+`refresh.keys`, and ignores its presentation. On a tile without an ad the part's `body`, if it has one
 ("This tile is taken"), replaces the client's own "This tile is free".
 
 Key principle: **a screen response contains both layout and data.** There is no separate "fetch the

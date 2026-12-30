@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tiles, lit FROM wall",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tiles",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "wall",
+            "name": "tiles"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "lit",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "wall",
+            "name": "lit"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "c303b64008b51b5d411e64e25f4a9a5ab92d9663fe702503cc08792af0f9b504"
+}

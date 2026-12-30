@@ -23,7 +23,7 @@ which every app already has; no broker process.
 
 | Term | Meaning |
 |---|---|
-| **App** | Who owns a topic, subscription or schedule: `identity`, `tiles`, `todos`, `cms`, `store`, `messaging`, `mosaic` |
+| **App** | Who owns a topic, subscription or schedule: `identity`, `tiles`, `todos`, `cms`, `store`, `messaging`, `mosaic`, `stats` |
 | **Topic** | `<app>.<event>`, dotted: `store.order.paid`, `store.grant.issued`, `identity.user.created`. Only `<app>` publishes it |
 | **Message** | `topic`, JSON `payload`, optional `key` (ordering), `dedup_key`, `correlation_id`, `causation_id`, `available_at` |
 | **Subscription** | `<app>.<name>`: an app's consumer of a topic pattern (any app's: `store.grant.*`, `*.grant.result`), with its retry policy. Each gets its own copy (fan-out) |
@@ -223,9 +223,13 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 
 | Topic | Published by (what) | Subscriptions |
 |---|---|---|
-| `identity.user.created`, `.first_sign_in`, `.updated`, `.suspended`, `.restored`, `.erased` | identity, in the change's transaction, with the person's `profile` ([Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events)); key = user id | `messaging.people-sync`, `tiles.people`, `todos.people`, `cms.people`, `store.people` (each `identity.user.*`; ADR-0037); `cms.shares-forget-people` (`.erased`) |
+| `identity.user.created`, `.first_sign_in`, `.updated`, `.suspended`, `.restored`, `.erased` | identity, in the change's transaction, with the person's `profile` ([Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events)); key = user id | `messaging.people-sync`, `tiles.people`, `todos.people`, `cms.people`, `store.people` (each `identity.user.*`; ADR-0037); `stats.people` (`identity.user.*`); `cms.shares-forget-people` (`.erased`) |
 | `identity.people.erase` | identity's schedule `people-erase` (people who never signed in) | `identity.people-erase` |
-| `tiles.rental.started`, `.renewed`, `.listing_changed`, `.ended`; `tiles.listing.hidden`, `.unhidden`, `.reported`; `tiles.report.resolved` | Baldosa (`tiles::events`); key = the renter or the listing | none yet (history in the bus admin) |
+| `tiles.rental.started`, `.renewed`, `.listing_changed`, `.ended`, `.restated` | Baldosa (`tiles::events`); key = the renter | `stats.rentals` (`tiles.rental.*`) |
+| `tiles.listing.hidden`, `.unhidden`, `.reported`; `tiles.report.resolved` | Baldosa (`tiles::events`); key = the listing | none yet (history in the bus admin) |
+| `tiles.wall.measure`, `tiles.wall.measured` | Baldosa's schedule `wall-measure`; how many tiles there are and how many are lit | `tiles.wall-measure`; `stats.wall` |
+| `stats.tiles.wall_opened`, `.tile_opened`, `.link_followed`, `.picture_chosen` | stats, for the web app: what happened there, one message each ([Stats §2](../../stats/docs/stats.md#2-events)); no key | `stats.events` |
+| `stats.rentals.wanted` | stats, once: which tiles are up already? | `tiles.rentals-restate` (answers with `tiles.rental.restated`) |
 | `tiles.rentals.sweep`, `tiles.rentals.remind` | Baldosa's schedules (sweeper on) | `tiles.rentals-sweep`, `tiles.rentals-remind` (asks messaging for rental reminders, [Coins §6](../../tiles/docs/coins-and-rentals.md#6-rental-lifecycle)) |
 | `tiles.wallet.capture`, `.release`, `.grant`, `.reconcile` | Baldosa's coin calls to the store's wallet | `tiles.wallet-*` |
 | `tiles.publish.listing`, `.unpublish`, `.chunk`, `.purge-image`, `.world` | Baldosa, in the transaction of every change to public content (ADR-0041); `.world` supersedes ([Published content §5](../../tiles/docs/published-content.md#5-publisher)) | `tiles.publisher` |

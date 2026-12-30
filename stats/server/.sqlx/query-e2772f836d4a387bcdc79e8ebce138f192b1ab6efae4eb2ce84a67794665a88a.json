@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH firsts AS (\n               SELECT renter_id, min(started_at) + make_interval(days => $1) AS first_over\n                 FROM rentals GROUP BY renter_id\n           )\n           SELECT count(*) AS \"people!\",\n                  count(*) FILTER (WHERE EXISTS (\n                      SELECT 1 FROM rentals r\n                       WHERE r.renter_id = f.renter_id AND LEAST(r.until, r.ended_at) > f.first_over\n                  )) AS \"stayed!\"\n             FROM firsts f WHERE f.first_over <= now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "people!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "stayed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "e2772f836d4a387bcdc79e8ebce138f192b1ab6efae4eb2ce84a67794665a88a"
+}

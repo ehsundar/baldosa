@@ -217,6 +217,16 @@ redirect_uris = []
 service_secret = ""
 device_sessions = true
 
+# Stats (stats/docs/stats.md, ADR-0064): no web app of its own; the apps send it events, its admin is a section
+# of the admin site, and a person sees their own tile's numbers inside Baldosa (a gateway mount).
+[apps.stats]
+name = "Stats"
+path_prefix = "/stats"
+sign_in_methods = ["google", "dev"]
+skip_chooser = false
+redirect_uris = []
+service_secret = ""
+
 # Roles (ADR-0023, identity/docs/identity.md §12): named sets of permissions. Every action an app runs needs
 # the permission `<app>.<action id>`; a pattern ending in `.*` grants everything under it, `*` grants
 # everything. People get roles with `identity grant <email> <role>`; every new user gets
@@ -277,6 +287,10 @@ permissions = ["messaging.admin.*"]
 [roles."mosaic.admin"]
 description = "mosaic's admin: the versions of the device's apps, and which the store offers."
 permissions = ["mosaic.admin.*"]
+
+[roles."stats.admin"]
+description = "How it's going: the numbers of the wall (counts only)."
+permissions = ["stats.admin.*"]
 
 [roles."bus.admin"]
 description = "The bus of every app: messages, deliveries, timelines; replay, skip, pause, run schedules."

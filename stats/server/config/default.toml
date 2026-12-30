@@ -1,0 +1,63 @@
+# Stats' configuration: defaults for local development (stats/docs/stats.md).
+#
+# Layers, later wins (kit/docs/app-template.md §4, ADR-0033):
+#   1. this file (compiled into the binary, so it is always complete)
+#   2. the top-level `environment` of the configuration
+#   3. the [stats] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
+#   4. environment variables BALDOSA_STATS__<SECTION>__<KEY> (double underscore between levels)
+#
+# Every cap lives under [limits]. No magic numbers in code.
+
+# "development" or "production" (usually set once, at the top level of the configuration).
+environment = "development"
+
+[server]
+# Loopback only: the gateway (Caddy) is the way in and adds the identity headers.
+bind = "127.0.0.1:8093"
+# Whether CF-Connecting-IP names the visitor (production: every request comes through Cloudflare and the gateway).
+trust_cf_connecting_ip = false
+
+[database]
+url = "postgres://stats_dev:stats_dev@localhost:55432/baldosa_dev"
+max_connections = 5
+acquire_timeout_secs = 5
+migrate_on_start = true
+
+[shown]
+# "Stayed past their first 30 days".
+first_days = 30
+# Days in "Tiles going up".
+chart_days = 14
+
+[bus]
+# Stats' part of the bus (bus/docs/bus.md): its subscriptions run inside `serve`.
+workers              = 2
+beat_ms              = 1_000
+lease_secs           = 60
+handler_timeout_secs = 30
+batch_size           = 100
+retry_base_ms        = 5_000
+retry_max_ms         = 3_600_000
+max_attempts         = 25
+
+[limits.events]
+# Events in one request. The web apps send at most 10 at a time, more only after a time without connection.
+per_request = 50
+# Requests from one address (visitors) or one person, before 429.
+visitors = { requests = 60, per_secs = 60 }
+members  = { requests = 60, per_secs = 60 }
+
+[limits.api]
+# Largest request body, in bytes.
+body_bytes = 16384
+# Largest BUI screen document, in bytes (bui/docs/server-driven-ui.md §15).
+bui_screen_bytes = 100000
+
+[limits.bus]
+# Largest message payload and headers, in bytes of JSON.
+payload_bytes = 65_536
+headers_bytes = 4_096
+name_bytes    = 200
+key_bytes     = 500
+error_bytes   = 4_000
+

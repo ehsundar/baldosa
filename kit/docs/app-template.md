@@ -1,6 +1,6 @@
 # The app template
 
-Every server app (identity, tiles, todos, cms, store, messaging, mosaic, bus) is a library crate that implements
+Every server app (identity, tiles, todos, cms, store, messaging, mosaic, stats, bus) is a library crate that implements
 `kit::App`, and the one binary `baldosa` (`cli/`) runs it ([ADR-0033](../../docs/adr/0033-one-binary.md)); in
 production every app runs in one process, `baldosa.service`
 ([ADR-0040](../../docs/adr/0040-one-process-in-production.md)). This page is
@@ -110,6 +110,7 @@ production runs), and `/etc/baldosa/secrets.toml` on the VM, every app's keys (m
 | store | `store` | 8085 | 8086 |
 | messaging | `messaging` | 8088 | 8089 |
 | mosaic (`mosaic/server`) | `mosaic` | 8092 | — |
+| stats | `stats` | 8093 | — |
 | bus (`bus/server`, package `bus-app`) | `bus` (owns schema `bus`) | 8091 | — |
 
 Every app has a schema named after it in the one database (`baldosa`; `baldosa_dev` in development, as

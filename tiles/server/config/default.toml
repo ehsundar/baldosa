@@ -116,6 +116,8 @@ world_debounce_secs = 1
 # keeps the published chunks fresh. `enabled = false` removes the schedule.
 enabled       = true
 interval_secs = 60
+# How often the wall is measured for stats (`wall-measure`: how many of its tiles are lit).
+measure_secs  = 600
 
 [bus]
 # The bus (bus/docs/bus.md, ADR-0027): pub/sub, retries and schedules in this database (schema `bus`).

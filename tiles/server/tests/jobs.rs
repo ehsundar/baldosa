@@ -71,6 +71,11 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
                 tiles::wallet::RECONCILE.to_owned(),
                 Some(c.limits.store.reconcile_secs as i64)
             ),
+            (
+                "tiles.wall-measure".to_owned(),
+                jobs::WALL_MEASURE.to_owned(),
+                Some(c.sweeper.measure_secs as i64)
+            ),
         ]
     );
 
@@ -114,7 +119,8 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
         [
             "tiles.idempotency-sweep",
             "tiles.media-cleanup",
-            "tiles.wallet-reconcile"
+            "tiles.wallet-reconcile",
+            "tiles.wall-measure"
         ]
     );
 }
@@ -154,6 +160,42 @@ async fn the_reminder_schedule_asks_messaging(pool: PgPool) {
             .await
             .unwrap();
     assert!(reminded);
+}
+
+/// What stats counts: the size of the wall, and the tiles that were up before it was there.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn stats_hears_of_the_wall_and_of_the_tiles_on_it(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    let bus = jobs::build(pool.clone(), &config()).await.unwrap();
+    world(&pool).await;
+    let ana = user(&pool, "Ana").await;
+    let image = ready_image(&pool, ana, "#3B82F6").await;
+    let listing = placed_listing(&pool, ana, "Bakery", &[image], (3, 1)).await;
+    let mut tx = pool.begin().await.unwrap();
+    bus::Publisher::new("stats", config().limits.bus)
+        .publish(&mut tx, bus::Message::new(jobs::RENTALS_WANTED, json!({})))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query("UPDATE bus.schedules SET next_run_at = now() - interval '1 second' WHERE name = 'tiles.wall-measure'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(bus.beat_once().await.unwrap());
+    bus.drain().await.unwrap();
+    let said = |topic: &'static str| {
+        sqlx::query_scalar::<_, Value>("SELECT payload FROM bus.messages WHERE topic = $1")
+            .bind(topic)
+            .fetch_all(&pool)
+    };
+    let wall = said("tiles.wall.measured").await.unwrap();
+    assert_eq!(wall[0]["lit"], json!(1));
+    assert!(wall[0]["tiles"].as_i64().unwrap() > 1);
+    let tiles = said("tiles.rental.restated").await.unwrap();
+    assert_eq!(tiles.len(), 1);
+    assert_eq!(tiles[0]["renter_id"], json!(ana));
+    assert_eq!(tiles[0]["listing_id"], json!(listing));
+    assert!(tiles[0]["until"].is_string() && tiles[0]["started"].is_string());
 }
 
 async fn get(app: &axum::Router, route: &str, perms: &str) -> (StatusCode, Value) {

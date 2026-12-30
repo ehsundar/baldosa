@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE d.day > t.today - 7) AS \"now!\",\n                  count(*) FILTER (WHERE d.day <= t.today - 7) AS \"before!\"\n             FROM (SELECT (ended_at AT TIME ZONE 'UTC')::date AS day FROM rentals\n                    WHERE ended_at > now() - interval '15 days') d,\n                  (SELECT (now() AT TIME ZONE 'UTC')::date AS today) t\n            WHERE d.day > t.today - 14",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "now!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "before!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "6440f1019076fa08298fe7d2dbacac6c26d0e160cc3e01ec98292dc31f3ea341"
+}

@@ -4,7 +4,7 @@
 ([ADR-0019](../../docs/adr/0019-native-processes-one-caddy-monorepo.md)). Cloudflare is the only way in: the
 Cloudflare Tunnel carries every hostname to **one native Caddy** on `127.0.0.1:8000`, which routes each path
 to **a process on loopback or a static directory** ([ADR-0017](../../docs/adr/0017-single-origin-path-routing.md)). The
-Rust apps (identity, tiles, todos, cms, store, messaging, mosaic, bus) are **one binary, `baldosa`**
+Rust apps (identity, tiles, todos, cms, store, messaging, mosaic, stats, bus) are **one binary, `baldosa`**
 ([ADR-0033](../../docs/adr/0033-one-binary.md)), run as **one process**, the systemd unit `baldosa.service`
 ([ADR-0040](../../docs/adr/0040-one-process-in-production.md)), not containers; web builds are
 directories Caddy serves itself; **only Python would run in containers**, and today nothing does. PostgreSQL 17 runs on
@@ -29,6 +29,7 @@ R2. The deploy workflow builds binaries and web builds, copies them to the VM as
 | `baldosa.app/messaging/api/*` | `forward_auth` → `identity` `:8082/verify`, then `messaging` on `127.0.0.1:8088`, prefix stripped | Messaging's admin section |
 | `baldosa.app/bus/api/*` | `forward_auth` → `identity` `:8082/verify`, then `bus` on `127.0.0.1:8091`, prefix stripped | The admin site's Bus section ([Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)) |
 | `baldosa.app/mosaic/api/*` | `forward_auth` → `identity` `:8082/verify`, then `mosaic` on `127.0.0.1:8092`, prefix stripped; devices send `X-Mosaic-Device` instead of an access token | mosaic's API ([Pairing](../../mosaic/docs/pairing.md)) |
+| `baldosa.app/stats/api/*` | `forward_auth` → `identity` `:8082/verify`, then `stats` on `127.0.0.1:8093`, prefix stripped | Events from the web apps, signed in or not; the admin section ([Stats](../../stats/docs/stats.md)). Baldosa's `/tiles/api/v1/ui/screens/stats/*` goes there too |
 | `baldosa.app/mosaic/*` | static `/srv/www/mosaic/current` (SPA) | mosaic's website |
 | `baldosa.app/messaging/hooks/*`, `baldosa.app/messaging/u/*` | `messaging` on `127.0.0.1:8088` as `/hooks/…`, `/u/…`, **no `forward_auth`** (`messaging_public`: the provider's signature, or the link's token, is the check) | Resend's webhooks; unsubscribe links |
 | `baldosa.app/` | redirect (302) to `/tiles/` | The front door is the wall |
@@ -117,6 +118,7 @@ flowchart TB
 | ↳ store | | Role `store`; `127.0.0.1:8085` public, `:8086` internal (the apps' wallet calls, never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus (payments, grants for apps, schedules) in-process; calls Stripe ([Store](../../store/docs/store.md)) |
 | ↳ messaging | | Role `messaging`; `127.0.0.1:8088` public, `:8089` internal (a health check only: identity's and the CMS's events and the apps' message requests come on the bus; never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (requests, planning, sending through Resend, provider events, campaigns); reads people from identity's internal API (`messaging.identity.service_secret`); not in `[serve] apps` until its first deploy ([platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend)) ([Messaging](../../messaging/docs/messaging.md)) |
 | ↳ mosaic | | Role `mosaic`; `127.0.0.1:8092`, no internal listener; health `/healthz`; its migrations at start-up; writes the device's apps and firmware to R2 `baldosa-public` under `mosaic/`; opens device sessions at identity's internal API (`mosaic.identity.service_secret`) ([Pairing](../../mosaic/docs/pairing.md)) |
+| ↳ stats | | Role `stats`; `127.0.0.1:8093`, no internal listener; health `/healthz`; its migrations at start-up ([Stats](../../stats/docs/stats.md)) |
 | ↳ bus | | Role `bus` (owner of schema `bus`); `127.0.0.1:8091`; health `/healthz`; the bus's migrations at start-up; the admin site's one Bus section for every app, and the bus's upkeep (expired leases, pruning), run here only ([Bus](../../bus/docs/bus.md)) |
 | `platform-backup.timer` → `.service` | [`platform/backup/`](../backup) scripts, 03:00 UTC daily | OS user `backup` (peer → role `backup`, `pg_read_all_data`); `pg_dump -Fc` of each database in `BACKUP_DATABASES` (`baldosa`; one app: `pg_restore -n <app>`) → `baldosa-backups/pg/<db>/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly |
 | `postgresql@17-main` | The database server; database `baldosa`, schemas `identity`, `tiles`, `todos`, `cms`, `store`, `messaging`, `bus` | see §3 |

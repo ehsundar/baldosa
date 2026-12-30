@@ -9,7 +9,7 @@ use clap::Subcommand;
 use crate::{config::Tree, serve};
 
 /// Every app, compiled in or not (their sections are accepted in any configuration).
-pub const ALL: [&str; 8] = [
+pub const ALL: [&str; 9] = [
     "identity",
     "tiles",
     "todos",
@@ -17,6 +17,7 @@ pub const ALL: [&str; 8] = [
     "store",
     "messaging",
     "mosaic",
+    "stats",
     "bus",
 ];
 
@@ -43,6 +44,9 @@ pub fn compiled() -> Vec<&'static str> {
     }
     if cfg!(feature = "mosaic") {
         apps.push("mosaic");
+    }
+    if cfg!(feature = "stats") {
+        apps.push("stats");
     }
     if cfg!(feature = "bus") {
         apps.push("bus");
@@ -89,6 +93,10 @@ pub enum Command {
     #[cfg(feature = "mosaic")]
     #[command(subcommand)]
     Mosaic(mosaic::cli::Command),
+    /// Stats: what happened in the apps, counted.
+    #[cfg(feature = "stats")]
+    #[command(subcommand)]
+    Stats(stats::cli::Command),
     /// The bus app: the one Bus admin section and the bus's upkeep.
     #[cfg(feature = "bus")]
     #[command(subcommand)]
@@ -113,6 +121,8 @@ pub async fn run(tree: &Tree, command: Command) -> anyhow::Result<ExitCode> {
         Command::Messaging(c) => one::<messaging::App>(tree, c).await,
         #[cfg(feature = "mosaic")]
         Command::Mosaic(c) => one::<mosaic::App>(tree, c).await,
+        #[cfg(feature = "stats")]
+        Command::Stats(c) => one::<stats::App>(tree, c).await,
         #[cfg(feature = "bus")]
         Command::Bus(c) => one::<bus_app::App>(tree, c).await,
     }
@@ -146,6 +156,8 @@ fn check_one(name: &str, tree: &Tree) -> anyhow::Result<()> {
         "messaging" => tree.app::<messaging::App>().map(drop),
         #[cfg(feature = "mosaic")]
         "mosaic" => tree.app::<mosaic::App>().map(drop),
+        #[cfg(feature = "stats")]
+        "stats" => tree.app::<stats::App>().map(drop),
         #[cfg(feature = "bus")]
         "bus" => tree.app::<bus_app::App>().map(drop),
         other if ALL.contains(&other) => bail!("{other} is not compiled into this binary"),
@@ -170,6 +182,8 @@ pub async fn start(name: &str, tree: &Tree, ctx: &mut serve::Running) -> anyhow:
         "messaging" => ctx.start::<messaging::App>(tree).await,
         #[cfg(feature = "mosaic")]
         "mosaic" => ctx.start::<mosaic::App>(tree).await,
+        #[cfg(feature = "stats")]
+        "stats" => ctx.start::<stats::App>(tree).await,
         #[cfg(feature = "bus")]
         "bus" => ctx.start::<bus_app::App>(tree).await,
         other if ALL.contains(&other) => bail!("{other} is not compiled into this binary"),

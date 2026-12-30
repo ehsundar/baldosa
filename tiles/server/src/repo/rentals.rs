@@ -248,6 +248,32 @@ pub struct Swept {
     pub listing_id: Option<Uuid>,
 }
 
+/// How many tiles people keep lit now, without `samples`' ones.
+pub async fn count_lit(db: impl PgExecutor<'_>, samples: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM rentals
+            WHERE status = 'active' AND period @> now() AND renter_id <> $1"#,
+        samples
+    )
+    .fetch_one(db)
+    .await
+}
+
+/// Those tiles, oldest first.
+pub async fn lit(db: impl PgExecutor<'_>, samples: Uuid) -> Result<Vec<Rental>, sqlx::Error> {
+    sqlx::query_as!(
+        Rental,
+        r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
+                  upper(blocking_period) AS "blocked_until!", status, price_paid
+             FROM rentals
+            WHERE status = 'active' AND period @> now() AND renter_id <> $1
+            ORDER BY lower(period), id"#,
+        samples
+    )
+    .fetch_all(db)
+    .await
+}
+
 /// `active` rentals whose paid period ended by `now`: the sweeper's candidates for `grace`. Nothing is
 /// locked; each one is moved in its own transaction ([`lock_skip_locked`], then [`set_grace`]).
 pub async fn ended(

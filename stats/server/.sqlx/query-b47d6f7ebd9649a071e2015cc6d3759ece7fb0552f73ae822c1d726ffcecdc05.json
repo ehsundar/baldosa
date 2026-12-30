@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO wall (tiles, lit, measured_at) VALUES ($1, $2, $3)\n           ON CONFLICT (one) DO UPDATE SET tiles = EXCLUDED.tiles, lit = EXCLUDED.lit,\n               measured_at = EXCLUDED.measured_at\n           RETURNING (xmax = 0) AS \"first!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "first!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b47d6f7ebd9649a071e2015cc6d3759ece7fb0552f73ae822c1d726ffcecdc05"
+}

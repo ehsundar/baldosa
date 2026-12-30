@@ -30,6 +30,7 @@ export { EditorIsland } from './render/editor';
 export { BuiIcon, knownIcon } from './render/icons';
 export { ApiClient, HttpError, DocumentError, isRoute } from './protocol/api';
 export { endSession, forgetSession, webFetch } from './protocol/session';
+export { Stats } from './protocol/stats';
 export * from './protocol/types';
 
 // Pieces for apps that build their own shell (Baldosa: the wall with a panel over it).

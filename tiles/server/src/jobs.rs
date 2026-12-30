@@ -9,6 +9,7 @@
 //! | `wallet-reconcile` (every `limits.store.reconcile_secs`) | `tiles.wallet.reconcile` | [`wallet::reconcile`] |
 //! | `media-cleanup` (every `media.cleanup_interval_secs`, when `media.cleanup_enabled`) | `tiles.media.cleanup` | [`cleanup::handle`] |
 //! | `rentals-remind` (every `sweeper.interval_secs`, when `sweeper.enabled`) | `tiles.rentals.remind` | [`remind_rentals`] |
+//! | `wall-measure` (every `sweeper.measure_secs`) | `tiles.wall.measure` | [`measure_wall`]: `tiles.wall.measured` |
 //!
 //! | Subscription | Topic | Handler |
 //! |---|---|---|
@@ -20,6 +21,7 @@
 //! | `ads-project` (CMS link on) | `cms.document.*` | [`ads::project`] |
 //! | `tile-images-render` (CMS link on) | `tiles.tile-images.render` | [`ads::render`] |
 //! | `rentals-remind` | `tiles.rentals.remind` | [`remind_rentals`]: `tiles.messaging.request` |
+//! | `rentals-restate` | `stats.rentals.wanted` | [`restate_rentals`]: `tiles.rental.restated` |
 //!
 //! With no CMS secret (`[cms]`) the CMS link is off: Baldosa runs, ads simply do not arrive (the CMS
 //! link is the CMS's internal API, which rendering needs). Messages need no link: requests wait on the
@@ -27,7 +29,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use bus::{Bus, Ctx, Delivered, Every, HandlerError, HandlerResult, Outcome};
+use bus::{Bus, Ctx, Delivered, Every, HandlerError, HandlerResult, Message, Outcome};
 use serde_json::json;
 use sqlx::PgPool;
 use time::OffsetDateTime;
@@ -36,9 +38,11 @@ use crate::{
     ads,
     app::AppState,
     config::{Config, Environment},
+    events,
     media::cleanup,
     publisher, rentals,
-    repo::idempotency,
+    repo::{idempotency, rentals as repo_rentals, world},
+    samples,
     storage::Storage,
     store::{self, client::StoreClient},
     wallet,
@@ -50,6 +54,11 @@ pub const RENTALS_SWEEP: &str = "tiles.rentals.sweep";
 pub const RENTALS_REMIND: &str = "tiles.rentals.remind";
 /// Deletes action results older than `limits.api.idempotency_ttl_secs`.
 pub const IDEMPOTENCY_SWEEP: &str = "tiles.idempotency.sweep";
+
+/// Counts the wall's tiles and those that are lit.
+pub const WALL_MEASURE: &str = "tiles.wall.measure";
+/// Stats is new and asks which tiles are up already (stats/docs/stats.md §3).
+pub const RENTALS_WANTED: &str = "stats.rentals.wanted";
 
 /// Declares Baldosa's subscriptions and schedules on `pool` (migrated) and returns the bus to run.
 pub async fn build(pool: PgPool, config: &Config) -> anyhow::Result<Bus> {
@@ -70,6 +79,13 @@ pub async fn build(pool: PgPool, config: &Config) -> anyhow::Result<Bus> {
     .subscribe("grants", store::GRANT_EVENTS, store::on_grant)
     .subscribe("rentals-remind", RENTALS_REMIND, remind_rentals)
     .subscribe("rentals-sweep", RENTALS_SWEEP, sweep_rentals)
+    .subscribe("rentals-restate", RENTALS_WANTED, restate_rentals)
+    .subscribe("wall-measure", WALL_MEASURE, measure_wall)
+    .schedule(
+        "wall-measure",
+        WALL_MEASURE,
+        Every(Duration::from_secs(config.sweeper.measure_secs)),
+    )
     .subscribe_with(
         "wallet-capture",
         wallet::CAPTURE,
@@ -180,6 +196,37 @@ pub async fn remind_rentals(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
         tracing::info!(reminded, "asked messaging to remind renters");
     }
     Ok(Outcome::done_with(json!({ "reminded": reminded })))
+}
+
+/// `wall.measure`: says how many tiles the wall has and how many people keep lit (`tiles.wall.measured`).
+/// Sample tiles are nobody's.
+pub async fn measure_wall(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
+    let Some(world) = world::get(ctx.tx()).await.map_err(HandlerError::retry)? else {
+        return Ok(Outcome::done_with("no world yet"));
+    };
+    let lit = repo_rentals::count_lit(ctx.tx(), samples::OWNER).await?;
+    let measured = json!({ "tiles": world.bounds.area(), "lit": lit });
+    ctx.publish(Message::new(events::WALL_MEASURED, measured.clone()))
+        .await?;
+    Ok(Outcome::done_with(measured))
+}
+
+/// `stats.rentals.wanted`: says again which tiles are up, each as `tiles.rental.restated`.
+pub async fn restate_rentals(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
+    let rentals = repo_rentals::lit(ctx.tx(), samples::OWNER).await?;
+    let restated = rentals.len();
+    for r in rentals {
+        let message = Message::new(
+            events::RENTAL_RESTATED,
+            json!({
+                "rental_id": r.id, "renter_id": r.renter_id, "x": r.x, "y": r.y,
+                "listing_id": r.listing_id,
+                "started": events::moment(r.start), "until": events::moment(r.end),
+            }),
+        );
+        ctx.publish(message.key(r.renter_id.to_string())).await?;
+    }
+    Ok(Outcome::done_with(json!({ "restated": restated })))
 }
 
 /// `idempotency.sweep`: deletes expired action results, in the delivery's transaction.

@@ -559,7 +559,7 @@ async fn create_tx(
         user.to_string(),
         json!({
             "rental_id": rental.id, "renter_id": user, "x": x, "y": y, "listing_id": req.listing,
-            "until": rental.end.format(&time::format_description::well_known::Rfc3339).ok(),
+            "started": events::moment(rental.start), "until": events::moment(rental.end),
             "paid_with": paid_with_name(req.pay_with),
         }),
     )
@@ -917,8 +917,8 @@ async fn renew_now(
         events::RENTAL_RENEWED,
         user.to_string(),
         json!({
-            "rental_id": r.id, "renter_id": user, "x": r.x, "y": r.y,
-            "until": at(new_end)?.format(&time::format_description::well_known::Rfc3339).ok(),
+            "rental_id": r.id, "renter_id": user, "x": r.x, "y": r.y, "listing_id": r.listing_id,
+            "started": events::moment(r.start), "until": events::moment(at(new_end)?),
             "paid_with": paid_with_name(pay_with),
         }),
     )

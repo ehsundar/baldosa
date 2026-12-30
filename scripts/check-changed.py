@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PG = os.environ.get("DEV_PG", "localhost:55432")
-APPS = ["identity", "tiles", "todos", "cms", "store", "messaging", "mosaic"]
+APPS = ["identity", "tiles", "todos", "cms", "store", "messaging", "mosaic", "stats"]
 WEB = ["bui/web", "todos/web", "cms/web", "store/web", "admin/web", "mosaic/web", "tiles/clients/web"]
 DEVICE = "mosaic/device/"
 # What a change to one of these can break is everything built from them.

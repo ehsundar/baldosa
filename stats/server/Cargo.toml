@@ -1,0 +1,34 @@
+[package]
+name = "stats"
+description = "Stats (ADR-0064): takes events from the web apps, puts them on the bus, counts them and shows the numbers (run by the `baldosa` binary)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bui.workspace = true
+bui-server.workspace = true
+bus.workspace = true
+kit.workspace = true
+
+anyhow.workspace = true
+axum.workspace = true
+clap.workspace = true
+figment.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+tower-http.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true

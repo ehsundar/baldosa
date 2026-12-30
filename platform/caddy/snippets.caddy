@@ -86,6 +86,21 @@
 	}
 }
 
+# A person's own numbers inside an app (ADR-0064, stats/docs/stats.md §4): the app's screen routes under
+# /stats/ are answered by stats under /v1/mounts/<app>/…, with the same identity as the app's API. Import it
+# before the app's authed_api.
+#   import stats_screens <app path> <app id> <identity internal> <stats upstream>
+(stats_screens) {
+	handle {args[0]}/api/v1/ui/screens/stats/* {
+		forward_auth {args[2]} {
+			uri /verify?app={args[1]}
+			copy_headers X-Auth-User-Id X-Auth-Session-Id X-Auth-Email X-Auth-Name X-Auth-Picture X-Auth-Permissions
+		}
+		uri replace {args[0]}/api/v1/ /v1/mounts/{args[1]}/ 1
+		reverse_proxy {args[3]}
+	}
+}
+
 # Messaging's public, signed-out routes (messaging/docs/messaging.md §6, §7.2): provider webhooks
 # (/messaging/hooks/<connector>, the provider's signature is the check) and unsubscribe links
 # (/messaging/u/<token>, the token is the check). Messaging sees /hooks/… and /u/….

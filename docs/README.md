@@ -83,6 +83,12 @@ development guide, the ADRs, the decision log, the status, the board, the histor
 |---|---|
 | [Bus](../bus/docs/bus.md) | A shared crate: pub/sub, retries, dead letters and one-second schedules in schema `bus` of the one database, with history for debugging; the `bus` app (`bus/server`) serves the admin site's one Bus section and runs the upkeep |
 
+### Stats (`stats/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [Stats](../stats/docs/stats.md) | What happened in the apps, counted: events from the web in batches, a bus topic per type, what is counted, "How it's going" for admins and a person's own tile |
+
 ### Media (`media/docs/`)
 
 | Document | What it answers |
@@ -197,6 +203,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0061](adr/0061-modules-read-the-public-bucket.md) | mosaic's apps in C read the public bucket through the system, which decodes WebP; the wall of tiles is the first | Accepted; builds on 0011 and 0056 |
 | [0062](adr/0062-one-editor-in-bui.md) | One rich-text editor in BUI for every app, configured by the server, with Markdown as the stored format | Accepted |
 | [0063](adr/0063-the-first-tile-starts-on-the-device.md) | The first tile starts on the device: a picture is chosen, framed and seen in its place before anyone signs in; the draft stays in the browser until then | Accepted |
+| [0064](adr/0064-stats-count-from-the-bus.md) | Stats is an app that counts from the bus: the web sends events in batches, each becomes a message under the topic of its type; counts only, nobody's trail | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md).

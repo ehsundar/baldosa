@@ -1,6 +1,6 @@
 //! A small in-process sliding-window rate limiter keyed by user id or client address
-//! (`tiles/docs/limits.md`, store). One store process runs in production, so in-process state is the whole
-//! picture.
+//! (`tiles/docs/limits.md`), for the store and stats. One process runs in production, so in-process state is
+//! the whole picture.
 
 use std::{
     collections::{HashMap, VecDeque},

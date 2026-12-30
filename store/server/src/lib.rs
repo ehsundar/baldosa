@@ -13,7 +13,7 @@ pub mod error;
 pub mod internal;
 pub mod jobs;
 pub mod people;
-pub mod ratelimit;
+pub use bui_server::ratelimit;
 pub mod seed;
 pub mod shop;
 pub mod signing;

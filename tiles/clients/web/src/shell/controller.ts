@@ -11,6 +11,7 @@
  */
 import type { ComponentType } from 'react';
 import {
+  Stats,
   UnreadPoller,
   type Confirm,
   type IslandProps,
@@ -146,6 +147,14 @@ export interface ViewPorts {
   readonly toast: (t: Toast) => void;
 }
 
+function sessionStorageOrNull(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
 function localStorageOrNull(): Storage | null {
   try {
     return window.localStorage;
@@ -208,6 +217,9 @@ export class ShellController {
   private celebrated = '';
   /** The last price shown was the draft's: "You're on the wall" is about it. */
   private upIsDraft = false;
+  private stats: Stats | null = null;
+  /** What hangs on the tile that was opened last. */
+  private opened: string | null = null;
   /** The tile a link opened, until something else is looked at. */
   private linked: Tile | null = null;
   private readonly covers = new Covers((insets) => this.wall?.setInsets(insets));
@@ -278,6 +290,10 @@ export class ShellController {
     const fakeMedia = fixture ? new (await import('../dev/fake-media')).FakeMedia() : null;
     if (isAborted(abort)) return;
     this.set({ config });
+    if (!fixture) {
+      this.stats = new Stats({ fetchFn, storage: sessionStorageOrNull() });
+      this.stats.recordOnce('tiles.wall_opened');
+    }
     this.setUpScreens(config, fetchFn, apiBase, local, fakeMedia);
 
     const result = Wall.create({
@@ -367,6 +383,8 @@ export class ShellController {
     this.shownDraft = null;
     this.unreadPoller?.stop();
     this.unreadPoller = null;
+    this.stats?.dispose();
+    this.stats = null;
     window.removeEventListener('online', this.handleConnection);
     window.removeEventListener('offline', this.handleConnection);
     window.removeEventListener('pageshow', this.handlePageShow);
@@ -428,6 +446,8 @@ export class ShellController {
         const wall = this.wall;
         const info = wall ? await wall.tileAt(tile, TILE_CHUNK_WAIT_MS) : null;
         if (info === undefined) throw new Error('The tile could not be loaded.');
+        this.opened = info?.listing ?? null;
+        if (info) this.stats?.recordOnce('tiles.tile_opened', { listing_id: info.listing });
         const linked = this.linked?.x === tile.x && this.linked.y === tile.y;
         const beside = linked && !auth.signedIn ? wall?.findFree(tile, { maxSteps: 1 }) : null;
         return loadTileSheet(
@@ -558,8 +578,11 @@ export class ShellController {
       },
       confirm: (c) => this.ports.confirm(c),
       openUrl: (url: string) => {
-        if (url.startsWith('https:')) window.open(url, '_blank', 'noopener,noreferrer');
-        else location.assign(url); // mailto:, tel: → the system handler
+        if (url.startsWith('https:')) {
+          if (this.opened && this.navigator?.top?.kind === 'tile')
+            this.stats?.recordOnce('tiles.link_followed', { listing_id: this.opened });
+          window.open(url, '_blank', 'noopener,noreferrer');
+        } else location.assign(url); // mailto:, tel: → the system handler
       },
       share: async (url: string, text: string | null) => {
         const data: ShareData = { url, ...(text ? { text } : {}) };
@@ -672,6 +695,7 @@ export class ShellController {
       isFree: (tile) => this.wall?.isFree(tile) ?? null,
       findFree: (from, skip) => this.wall?.findFree(from, { skip }) ?? null,
       onChange: (hang) => {
+        if (hang.step?.at === 'frame') this.stats?.recordOnce('tiles.picture_chosen');
         this.set({ hang });
         this.syncStack();
       },

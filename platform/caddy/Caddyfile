@@ -6,7 +6,7 @@
 # Installed as /etc/caddy/Caddyfile (+ snippets.caddy) by platform/deploy.sh; validated before every
 # reload. Every app runs in the one process, baldosa.service (ADR-0040), on ports of its own (all
 # loopback): identity 8081 (public) / 8082 (internal), tiles 8080 / 8090, todos 8083, cms 8084 / 8087,
-# store 8085 / 8086, messaging 8088 / 8089, bus 8091, mosaic 8092. Internal listeners are never routed here.
+# store 8085 / 8086, messaging 8088 / 8089, bus 8091, mosaic 8092, stats 8093. Internal listeners are never routed here.
 {
 	# The admin API stays on localhost:2019: `systemctl reload caddy` uses it.
 	http_port 8000
@@ -38,6 +38,7 @@ http://baldosa.app {
 		import cms_pages /tiles tiles 127.0.0.1:8082 127.0.0.1:8084
 		import cms_content /tiles tiles 127.0.0.1:8082 127.0.0.1:8084
 		import messaging_inbox /tiles tiles 127.0.0.1:8082 127.0.0.1:8088
+		import stats_screens /tiles tiles 127.0.0.1:8082 127.0.0.1:8093
 		import authed_api /tiles/api tiles 127.0.0.1:8082 127.0.0.1:8080
 		# The front door is the wall. Not permanent: browsers would remember it for good.
 		redir / /tiles/ 302
@@ -92,6 +93,9 @@ http://baldosa.app {
 
 		# --- Bus (bus/docs/bus.md §4, ADR-0034): the API of the admin site's one Bus section, for every app.
 		import authed_api /bus/api bus 127.0.0.1:8082 127.0.0.1:8091
+
+		# --- Stats (stats/docs/stats.md): events from the web apps, signed in or not, and its admin section's API.
+		import authed_api /stats/api stats 127.0.0.1:8082 127.0.0.1:8093
 
 		# --- mosaic (mosaic/docs/pairing.md): people pair devices on the website; the devices call the same API with a
 		# header of their own and no access token, so forward_auth lets them through as nobody. ---------------

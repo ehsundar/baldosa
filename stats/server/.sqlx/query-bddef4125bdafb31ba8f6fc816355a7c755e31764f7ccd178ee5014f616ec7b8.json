@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.today - back AS \"day!\", count(r.id) AS \"tiles!\"\n             FROM (SELECT (now() AT TIME ZONE 'UTC')::date AS today) t\n            CROSS JOIN generate_series(0, $1 - 1) AS back\n             LEFT JOIN rentals r ON (r.started_at AT TIME ZONE 'UTC')::date = t.today - back\n            GROUP BY 1 ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "tiles!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "bddef4125bdafb31ba8f6fc816355a7c755e31764f7ccd178ee5014f616ec7b8"
+}

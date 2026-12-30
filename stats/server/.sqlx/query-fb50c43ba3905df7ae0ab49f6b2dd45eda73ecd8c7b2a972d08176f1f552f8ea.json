@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(sum(count) FILTER (WHERE day > t.today - 7), 0)::bigint AS \"now!\",\n                  COALESCE(sum(count) FILTER (WHERE day <= t.today - 7), 0)::bigint AS \"before!\"\n             FROM daily, (SELECT (now() AT TIME ZONE 'UTC')::date AS today) t\n            WHERE metric = $1 AND day > t.today - 14",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "now!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "before!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "fb50c43ba3905df7ae0ab49f6b2dd45eda73ecd8c7b2a972d08176f1f552f8ea"
+}

@@ -3,14 +3,14 @@
 //! - [`public_sheet`]: the viewer-independent sheet the publisher writes to
 //!   `l/{listing}/r{rev}.bui-{major}.json`. Baseline only: core components, no islands.
 //! - [`actions_screen`]: `/tile/{x}/{y}/actions`, the viewer-specific part. The client appends its
-//!   `toolbar` to the sheet's toolbar and replaces the sheet's `footer` with its `footer`.
+//!   `body` to the sheet's body and its `toolbar` to the sheet's toolbar, and replaces the sheet's `footer` with its `footer`.
 //!
 //! | Viewer | Empty tile | Occupied tile |
 //! |---|---|---|
 //! | Visitor | "Your picture here", footer: "Add your picture" (`sign_in`, then the new-ad form) | nothing |
 //! | Member who never had a tile | the same button: to the new-ad form when their coins pay for it, else to `/rent/{x}/{y}` ([`Newcomer`]) | nothing |
 //! | Member | footer: "Put your picture here" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
-//! | Owner | — | toolbar: Edit → the CMS's `/content/documents/{id}/edit`; footer: Extend → `/rent/{x}/{y}` |
+//! | Owner | — | body: how often it was opened (stats, embedded); toolbar: Edit → the CMS's `/content/documents/{id}/edit`; footer: Extend → `/rent/{x}/{y}` |
 //! | Admin | as member | toolbar: Hide (`admin.listing.hide`, confirmed), plus the owner items on own tiles |
 //!
 //! A tile can be paid for and still show nothing: no ad yet, a hidden one, or its grace window. Its
@@ -229,6 +229,7 @@ pub fn actions_screen(
     };
     let mut toolbar = Vec::new();
     let mut footer = Vec::new();
+    let mut body = Vec::new();
     let owner = o.owner_id == user.user_id;
     if owner {
         toolbar.push(
@@ -265,7 +266,17 @@ pub fn actions_screen(
             .into(),
         );
     }
-    screen.toolbar(toolbar).footer(footer)
+    if owner {
+        // Stats' numbers of this tile (stats/docs/stats.md §4), for nobody else
+        body.push(
+            embed(
+                format!("/stats/tiles/{}", o.listing_id),
+                caption("How often it was opened can't be shown right now."),
+            )
+            .into(),
+        );
+    }
+    screen.body(body).toolbar(toolbar).footer(footer)
 }
 
 /// Where the public sheet points: the CDN for pictures, the web app for share links.

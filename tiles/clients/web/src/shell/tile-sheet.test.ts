@@ -31,7 +31,6 @@ const part: Screen = {
       action: { type: 'navigate', route: '/report' },
     },
   ],
-  body: [{ type: 'text', text: 'ignored' }],
   footer: [
     {
       type: 'button',
@@ -67,13 +66,18 @@ describe('tile sheet', () => {
     );
   });
 
-  it('merges a part: toolbar appended, footer replaced, keys added, body ignored', () => {
+  it('merges a part: toolbar appended, footer replaced, keys and body added', () => {
     const merged = mergePart(publicTile, part);
     expect(merged.toolbar?.map((c) => (c as { label: string }).label)).toEqual(['Share', 'Report']);
     expect(merged.footer).toEqual(part.footer);
     expect(merged.body).toEqual(publicTile.body);
     expect(merged.refresh?.keys).toEqual(['tile:3:-4', 'wallet']);
     expect(mergePart(publicTile, { ...part, footer: [] }).footer).toEqual([]);
+    const own: Screen = { ...part, body: [{ type: 'text', text: 'Yours' }] };
+    expect(mergePart(publicTile, own).body).toEqual([
+      ...(publicTile.body ?? []),
+      ...(own.body ?? []),
+    ]);
   });
 
   it("loads an occupied tile's ad from the CMS, and the actions only when signed in", async () => {

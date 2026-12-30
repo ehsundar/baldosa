@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO daily (metric, day, count) VALUES ($1, ($2::timestamptz AT TIME ZONE 'UTC')::date, 1)\n         ON CONFLICT (metric, day) DO UPDATE SET count = daily.count + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c3c0d0de18aa2ec11f2ca9b27484c67b9e5eba2cb77ca0fd43816798f4af3023"
+}

@@ -27,6 +27,18 @@ expression: "checked(tile::actions_screen(3, -4, occupant(u.user_id), Some(&u), 
       }
     }
   ],
+  "body": [
+    {
+      "type": "embed",
+      "route": "/stats/tiles/01930000-0000-7000-8000-0000000001f4",
+      "fallback": {
+        "type": "text",
+        "text": "How often it was opened can't be shown right now.",
+        "style": "caption",
+        "tone": "secondary"
+      }
+    }
+  ],
   "footer": [
     {
       "type": "button",

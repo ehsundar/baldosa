@@ -23,7 +23,7 @@
 #     containers and the VPN; nothing secret is printed.
 set -euo pipefail
 
-apps="identity tiles todos cms store messaging mosaic"
+apps="identity tiles todos cms store messaging mosaic stats"
 rotate=""
 while [[ $# -gt 0 ]]; do
     case "$1" in

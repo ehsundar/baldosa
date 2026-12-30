@@ -30,6 +30,7 @@ todos_db := "postgres://todos_dev:todos_dev@" + pg + "/baldosa_dev"
 cms_db := "postgres://cms_dev:cms_dev@" + pg + "/baldosa_dev"
 store_db := "postgres://store_dev:store_dev@" + pg + "/baldosa_dev"
 messaging_db := "postgres://messaging_dev:messaging_dev@" + pg + "/baldosa_dev"
+stats_db := "postgres://stats_dev:stats_dev@" + pg + "/baldosa_dev"
 mosaic_db := "postgres://mosaic_dev:mosaic_dev@" + pg + "/baldosa_dev"
 # The bus's role: its tests start from baldosa_dev; its offline cache is prepared in a scratch database.
 bus_db := "postgres://bus_dev:bus_dev@" + pg + "/baldosa_dev"
@@ -204,7 +205,7 @@ infra-down:
 # queries against them).
 migrate:
     # Offline build: the query cache must not depend on the migrations this recipe is about to apply.
-    for app in identity tiles todos cms store messaging mosaic bus; do SQLX_OFFLINE=true {{ baldosa }} $app migrate; done
+    for app in identity tiles todos cms store messaging mosaic stats bus; do SQLX_OFFLINE=true {{ baldosa }} $app migrate; done
 
 # New sequential SQL migration for Baldosa: just migration-add create_rentals
 migration-add name:
@@ -242,9 +243,9 @@ sqlx-prepare *args:
     set -euo pipefail
     check=0; apps=()
     for a in {{ args }}; do if [ "$a" = --check ]; then check=1; else apps+=("$a"); fi; done
-    [ ${#apps[@]} -gt 0 ] || apps=(identity tiles todos cms store messaging mosaic)
+    [ ${#apps[@]} -gt 0 ] || apps=(identity tiles todos cms store messaging mosaic stats)
     # A case, not an associative array: macOS ships bash 3.2.
-    dir_of() { case "$1" in identity) echo identity ;; tiles|todos|cms|store|messaging|mosaic) echo "$1/server" ;; *) echo "unknown app $1" >&2; return 1 ;; esac; }
+    dir_of() { case "$1" in identity) echo identity ;; tiles|todos|cms|store|messaging|mosaic|stats) echo "$1/server" ;; *) echo "unknown app $1" >&2; return 1 ;; esac; }
     for app in "${apps[@]}"; do
         d="$(dir_of "$app")"
         out="$(mktemp -d)"
@@ -300,6 +301,7 @@ test:
     DATABASE_URL="{{ store_db }}" cargo test -p store
     DATABASE_URL="{{ messaging_db }}" cargo test -p messaging
     DATABASE_URL="{{ mosaic_db }}" cargo test -p mosaic
+    DATABASE_URL="{{ stats_db }}" cargo test -p stats
     pnpm -C bui/web test
     pnpm -C tiles/clients/web test
     just test-device

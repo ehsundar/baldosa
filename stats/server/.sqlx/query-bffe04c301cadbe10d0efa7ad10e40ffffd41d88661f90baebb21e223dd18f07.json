@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listing_counts (listing_id, metric, count)\n             SELECT $1, $2, 1 WHERE EXISTS (SELECT 1 FROM rentals WHERE listing_id = $1)\n             ON CONFLICT (listing_id, metric) DO UPDATE SET count = listing_counts.count + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bffe04c301cadbe10d0efa7ad10e40ffffd41d88661f90baebb21e223dd18f07"
+}
