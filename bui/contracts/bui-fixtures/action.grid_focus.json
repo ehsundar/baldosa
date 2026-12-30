@@ -33,7 +33,7 @@
       "type": "button"
     }
   ],
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "action.grid_focus",
   "presentation": "push",
   "route": "/dev/gallery/action.grid_focus",

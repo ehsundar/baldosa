@@ -1,5 +1,5 @@
 {
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "component.menu",
   "presentation": "push",
   "route": "/dev/gallery/component.menu",

@@ -16,7 +16,7 @@
       "type": "empty_state"
     }
   ],
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "update_required",
   "presentation": "root",
   "route": "/update-required",

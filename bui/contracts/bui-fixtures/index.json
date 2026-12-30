@@ -1,5 +1,5 @@
 {
-  "bui": "1.6",
+  "bui": "1.7",
   "fixtures": [
     {
       "conforms": true,
@@ -288,6 +288,22 @@
       "kind": "screen",
       "name": "component.day_chart",
       "since": "1.6"
+    },
+    {
+      "conforms": true,
+      "description": "BUI 1.7. Two choices. \"Which picture\": two square pictures, the first chosen. \"How long\": 7 and 14 days, 7 chosen, and under them seven brighter squares and the button \"Add 7 days\"; choosing 14 days changes both. Clients without 1.7 get a menu, the lengths and a button \"Continue\".",
+      "file": "component.choice_shows.json",
+      "kind": "screen",
+      "name": "component.choice_shows",
+      "since": "1.7"
+    },
+    {
+      "conforms": true,
+      "description": "BUI 1.7. Two square pictures side by side with \"Pots\" and \"Glaze workshop\" under them; each opens something. Clients without 1.7 get a list of rows.",
+      "file": "component.pictures.json",
+      "kind": "screen",
+      "name": "component.pictures",
+      "since": "1.7"
     },
     {
       "conforms": true,

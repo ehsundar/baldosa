@@ -17,7 +17,8 @@ use thiserror::Error;
 use crate::{
     actions::{Action, Params},
     components::{
-        Button, Component, Form, MAX_ROW_INDENT, Row, RowLeading, SquaresStyle, TextRules,
+        Button, ChoiceStyle, Component, Form, MAX_ROW_INDENT, Row, RowLeading, SquaresStyle,
+        TextRules,
     },
     islands::{EditorProps, Island},
     result::ActionResult,
@@ -233,6 +234,16 @@ impl Form {
             .err()
             .map(|errors| ActionResult::invalid(errors, banner_text))
     }
+}
+
+fn holds_input(nodes: &[Component]) -> bool {
+    nodes.iter().any(|c| {
+        c.input_name().is_some()
+            || matches!(c, Component::Form(_))
+            || c.children()
+                .into_iter()
+                .any(|c| holds_input(std::slice::from_ref(c)))
+    })
 }
 
 fn check_input<'a>(c: &'a Component, values: &Params) -> Option<(&'a str, String)> {
@@ -798,6 +809,20 @@ impl<'p> Validator<'p> {
                 {
                     self.issue(path, format!("value {v:?} is not an option"));
                 }
+                for (i, o) in ch.options.iter().enumerate() {
+                    let p = format!("{path}.options[{i}]");
+                    match &o.image {
+                        Some(url) => self.url(&format!("{p}.image"), url, UrlUse::Media),
+                        None if ch.style == ChoiceStyle::Pictures => {
+                            self.issue(&p, "an option of a pictures choice needs an image");
+                        }
+                        None => {}
+                    }
+                    // Hidden ones would be sent or lost depending on the option.
+                    if holds_input(&o.shows) {
+                        self.issue(&format!("{p}.shows"), "an option cannot show inputs");
+                    }
+                }
             }
             Component::Toggle(_) | Component::Hidden(_) => {}
             Component::Stepper(s) => {
@@ -853,6 +878,14 @@ impl<'p> Validator<'p> {
                 self.label(path, &d.label);
                 if d.days.is_empty() || d.days.len() > 31 {
                     self.issue(path, "a day_chart needs 1 to 31 days");
+                }
+            }
+            Component::Pictures(p) => {
+                for (i, item) in p.items.iter().enumerate() {
+                    let at = format!("{path}.items[{i}]");
+                    self.label(&at, &item.title);
+                    self.url(&format!("{at}.image"), &item.image, UrlUse::Media);
+                    self.action(&format!("{at}.action"), &item.action, form);
                 }
             }
             Component::Embed(e) => {
@@ -1073,7 +1106,7 @@ mod tests {
                     options: vec![ChoiceOption {
                         value: "7".into(),
                         label: "7 days".into(),
-                        detail: None,
+                        ..ChoiceOption::default()
                     }],
                     ..Choice::default()
                 }),

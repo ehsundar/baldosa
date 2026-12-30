@@ -763,8 +763,22 @@
             "null"
           ]
         },
+        "image": {
+          "description": "The option's picture; every option of a `pictures` choice has one. BUI 1.7.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "label": {
           "type": "string"
+        },
+        "shows": {
+          "description": "Shown under the options while this one is chosen: what it would do, and the button that does it.\nNo inputs. BUI 1.7: older clients get the options, then one plain button ([`crate::screen::adapt`]).",
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "type": "array"
         },
         "value": {
           "type": "string"
@@ -778,12 +792,21 @@
     },
     "ChoiceStyle": {
       "description": "How a `choice` is presented.",
-      "enum": [
-        "segmented",
-        "list",
-        "menu"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "segmented",
+            "list",
+            "menu"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "pictures",
+          "description": "The options' pictures, three to a line; the labels are their accessible names. BUI 1.7: older\nclients get `menu`.",
+          "type": "string"
+        }
+      ]
     },
     "CoinAmount": {
       "description": "`coin_amount`.",
@@ -1371,6 +1394,20 @@
           "properties": {
             "type": {
               "const": "day_chart",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Pictures",
+          "description": "Pictures with their names, three to a line, each leading somewhere. BUI 1.7: older clients get a\n`list`.",
+          "properties": {
+            "type": {
+              "const": "pictures",
               "type": "string"
             }
           },
@@ -2666,6 +2703,48 @@
           "type": "string"
         }
       ]
+    },
+    "Picture": {
+      "description": "One picture of `pictures`.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "image": {
+          "description": "Square.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "image",
+        "title",
+        "action"
+      ],
+      "type": "object"
+    },
+    "Pictures": {
+      "description": "`pictures`: one or more pictures with their names, three to a line.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Picture"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
     },
     "Presentation": {
       "description": "How the client presents a screen.",

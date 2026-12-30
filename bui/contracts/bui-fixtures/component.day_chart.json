@@ -21,7 +21,7 @@
       "type": "day_chart"
     }
   ],
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "component.day_chart",
   "presentation": "push",
   "route": "/dev/gallery/component.day_chart",

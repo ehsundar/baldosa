@@ -22,7 +22,7 @@
       "type": "rich_text"
     }
   ],
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "component.rich_text_code",
   "presentation": "push",
   "route": "/dev/gallery/component.rich_text_code",

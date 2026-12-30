@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(users::list_screen(&config(), \"\", None, &[], None))"
 ---
 {
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "admin_users",
   "route": "/admin/users",
   "title": "Users",

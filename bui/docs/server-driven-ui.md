@@ -241,7 +241,7 @@ documented prop schema like any component. **Every island usage must declare a `
 core components (no nested `native`). Input islands (`image_upload`, `colour_picker`, `editor`) must sit inside a form;
 their fallback may be a `hidden` input that keeps the current value.
 
-#### Later additions (BUI 1.1 to 1.6)
+#### Later additions (BUI 1.1 to 1.7)
 
 Additions are not core: the server rewrites them for older clients (`Screen::for_client`), so they never
 see them.
@@ -257,6 +257,8 @@ see them.
 | `squares` | 1.6 | Lit and unlit squares: `value` of `total` with a required `label` in words, `style` `days` (default, 15 to a line, `added` brighter ones), `line` (30 in one thin line), `each` (up to 20 people or things) or `share` (100, one per cent each) | the `label` as a `text` |
 | `stats` | 1.6 | One to three `items[{value, label, change}]` side by side, all texts | one `text`: "48 people opened it · 9 tapped your link" |
 | `day_chart` | 1.6 | `label`, `days[{label, value}]` (1 to 31, oldest first), `first` and `last` under its ends: a column of squares per day | a `text` with the label and the sum |
+| `choice.options[].shows`, `.image`, style `pictures` | 1.7 | `shows`: components under the options while that one is chosen, such as what it would do and its button (no inputs). `image`: the option's square picture, for style `pictures` (three to a line, the labels are their names) | the options alone (`pictures` as `menu`) and one button "Continue" with the action of the first button shown |
+| `pictures` | 1.7 | `items[{image, title, action}]`: square pictures with their names, three to a line | a `list` of rows with pictures |
 
 **`progress` rules.** A `value` above `max` is drawn as full. A `ring` is a circle that fills clockwise from the
 top, with the `label` large in its middle and the `caption` small under it, inside the ring; a `bar` is
@@ -432,7 +434,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 Every request carries:
 
 ```
-Baldosa-UI: 1.6                          # highest BUI version the client implements (the server builds 1.6)
+Baldosa-UI: 1.7                          # highest BUI version the client implements (the server builds 1.7)
 Baldosa-Client: ios/1.4.0 (build 87)     # platform/app version
 Baldosa-Islands: image_upload,colour_picker,tile_preview,sign_in
 ```

@@ -3,7 +3,7 @@
  * `stepper`, `hidden`. Each registers with its form under `name`; the declarative rules run on submit,
  * the server's answer is authoritative.
  */
-import { useId, useRef } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { BuiIcon } from './icons';
 import { Button } from '../components/ui/button';
 import {
@@ -28,6 +28,7 @@ import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group';
 import { checkChoice, checkStepper, checkText, codePointLength } from '../protocol/validate';
 import { enumOr, num, str, type ComponentOf, type FormValue } from '../protocol/types';
 import { useField, useFormMarksOptional } from './context';
+import { Square } from './pictures';
 import { afterPress } from './press';
 
 const AUTOCAP = {
@@ -192,7 +193,14 @@ export function TextInputNode({
   );
 }
 
-export function ChoiceNode({ node }: { node: ComponentOf<'choice'> }) {
+export function ChoiceNode({
+  node,
+  shows,
+}: {
+  node: ComponentOf<'choice'>;
+  /** Draws what the chosen option shows (`options[].shows`). */
+  shows: (nodes: unknown) => ReactNode;
+}) {
   const id = useId();
   const label = str(node.label);
   const options = Array.isArray(node.options) ? node.options : [];
@@ -200,7 +208,7 @@ export function ChoiceNode({ node }: { node: ComponentOf<'choice'> }) {
   const { value, setValue, error, bindInput } = useField<string>(str(node.name), initial, (v) =>
     checkChoice(node.required === true, label, options, v === '' ? null : v),
   );
-  const style = enumOr(node.style, ['segmented', 'list', 'menu'] as const, 'list');
+  const style = enumOr(node.style, ['segmented', 'list', 'menu', 'pictures'] as const, 'list');
   const disabled = node.disabled === true;
   let control: React.ReactNode;
   if (style === 'segmented') {
@@ -233,6 +241,34 @@ export function ChoiceNode({ node }: { node: ComponentOf<'choice'> }) {
                 {o.detail}
               </span>
             )}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    );
+  } else if (style === 'pictures') {
+    control = (
+      <ToggleGroup
+        type="single"
+        aria-labelledby={`${id}-label`}
+        value={value}
+        disabled={disabled}
+        onValueChange={(v) => {
+          if (v !== '') setValue(v);
+        }}
+        ref={(el) => {
+          bindInput(el?.querySelector('button') ?? null);
+        }}
+        className="grid w-full grid-cols-3 gap-3.5 p-1.5"
+      >
+        {options.map((o) => (
+          <ToggleGroupItem
+            key={o.value}
+            value={o.value}
+            aria-label={o.label}
+            title={o.label}
+            className="block h-auto rounded-lg p-0 ring-ring ring-offset-3 ring-offset-background data-[spacing=0]:rounded-lg data-[state=on]:bg-transparent data-[state=on]:ring-3 data-[state=on]:ring-primary"
+          >
+            <Square url={o.image} />
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -283,7 +319,8 @@ export function ChoiceNode({ node }: { node: ComponentOf<'choice'> }) {
       </RadioGroup>
     );
   }
-  return (
+  const chosen = options.find((o) => o.value === value)?.shows ?? [];
+  const field = (
     <Field
       data-invalid={error !== null ? true : undefined}
       data-disabled={disabled ? true : undefined}
@@ -294,6 +331,13 @@ export function ChoiceNode({ node }: { node: ComponentOf<'choice'> }) {
       {control}
       <Described id={id} help={null} error={error} />
     </Field>
+  );
+  if (chosen.length === 0) return field;
+  return (
+    <div className="flex flex-col gap-4.5">
+      {field}
+      {shows(chosen)}
+    </div>
   );
 }
 

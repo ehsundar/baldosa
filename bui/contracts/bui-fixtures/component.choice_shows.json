@@ -1,0 +1,92 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "label": "Which picture",
+          "name": "picture",
+          "options": [
+            {
+              "image": "https://cdn.baldosa.app/i/a/512.webp",
+              "label": "Pots",
+              "value": "a"
+            },
+            {
+              "image": "https://cdn.baldosa.app/i/b/512.webp",
+              "label": "Glaze",
+              "value": "b"
+            }
+          ],
+          "style": "pictures",
+          "type": "choice",
+          "value": "a"
+        },
+        {
+          "label": "How long",
+          "name": "days",
+          "options": [
+            {
+              "detail": "7 coins",
+              "label": "7 days",
+              "shows": [
+                {
+                  "added": 7,
+                  "label": "7 more days",
+                  "style": "days",
+                  "total": 30,
+                  "type": "squares",
+                  "value": 14
+                },
+                {
+                  "action": {
+                    "action_id": "rental.renew",
+                    "type": "submit"
+                  },
+                  "label": "Add 7 days",
+                  "style": "primary",
+                  "type": "button"
+                }
+              ],
+              "value": "7"
+            },
+            {
+              "detail": "14 coins",
+              "label": "14 days",
+              "shows": [
+                {
+                  "added": 14,
+                  "label": "14 more days",
+                  "style": "days",
+                  "total": 30,
+                  "type": "squares",
+                  "value": 14
+                },
+                {
+                  "action": {
+                    "action_id": "rental.renew",
+                    "type": "submit"
+                  },
+                  "label": "Add 14 days",
+                  "style": "primary",
+                  "type": "button"
+                }
+              ],
+              "value": "14"
+            }
+          ],
+          "required": true,
+          "style": "segmented",
+          "type": "choice",
+          "value": "7"
+        }
+      ],
+      "id": "f",
+      "type": "form"
+    }
+  ],
+  "bui": "1.7",
+  "id": "component.choice_shows",
+  "presentation": "push",
+  "route": "/dev/gallery/component.choice_shows",
+  "title": "choice_shows"
+}

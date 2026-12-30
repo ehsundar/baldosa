@@ -68,7 +68,7 @@
       "type": "form"
     }
   ],
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "component.choice",
   "presentation": "push",
   "route": "/dev/gallery/component.choice",

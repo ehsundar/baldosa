@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     capabilities::{BuiVersion, Capabilities},
     components::{
-        Align, Button, ButtonStyle, Component, Menu, Progress, Row, RowLeading, Spacing, Stack,
-        Text, TextTone, Tone,
+        Align, Button, ButtonStyle, Choice, ChoiceStyle, Component, List, Menu, Pictures, Progress,
+        Row, RowLeading, Spacing, Stack, Text, TextTone, Tone,
     },
     values::{Icon, Key},
 };
@@ -151,7 +151,8 @@ impl Screen {
 }
 
 /// Fits a component tree to the client, recursively (§9 rule 2): undeclared islands and, below 1.2,
-/// `embed`s become their fallback, below 1.4 a `progress` and below 1.6 `squares`, `stats` and a `day_chart` become a `text`, and BUI 1.1 additions are rewritten for 1.0 clients — a `menu` becomes its items as plain
+/// `embed`s become their fallback, below 1.4 a `progress` and below 1.6 `squares`, `stats` and a `day_chart` become a `text`, below 1.7
+/// `pictures` become a `list` and what an option shows becomes one button under the choice, and BUI 1.1 additions are rewritten for 1.0 clients — a `menu` becomes its items as plain
 /// buttons, a `check` row leading a `check` icon (or nothing). Props added in 1.1 (`row.badges`,
 /// `row.indent`) and new icon names stay: older clients ignore them.
 pub fn adapt(c: &mut Component, caps: &Capabilities) {
@@ -159,6 +160,7 @@ pub fn adapt(c: &mut Component, caps: &Capabilities) {
     let below_1_2 = !caps.supports(BuiVersion::V1_2);
     let below_1_4 = !caps.supports(BuiVersion::V1_4);
     let below_1_6 = !caps.supports(BuiVersion::V1_6);
+    let below_1_7 = !caps.supports(BuiVersion::V1_7);
     loop {
         let replacement = match c {
             Component::Native(n) if !caps.has_island(n.island.kind()) => (*n.fallback).clone(),
@@ -174,6 +176,8 @@ pub fn adapt(c: &mut Component, caps: &Capabilities) {
                     .collect::<Vec<_>>()
                     .join(" · "),
             ),
+            Component::Pictures(p) if below_1_7 => pictures_as_list(p),
+            Component::Choice(ch) if below_1_7 && is_1_7(ch) => plain_choice(ch),
             Component::DayChart(d) if below_1_6 => plain_text(
                 &d.id,
                 format!(
@@ -236,6 +240,66 @@ fn menu_as_buttons(m: &Menu) -> Component {
             .collect(),
         wrap: false,
     })
+}
+
+fn pictures_as_list(p: &Pictures) -> Component {
+    Component::List(List {
+        id: p.id.clone(),
+        rows: p
+            .items
+            .iter()
+            .map(|i| Row {
+                title: i.title.clone(),
+                leading: Some(RowLeading::Image {
+                    url: i.image.clone(),
+                    alt: String::new(),
+                }),
+                action: Some(i.action.clone()),
+                ..Row::default()
+            })
+            .collect(),
+        ..List::default()
+    })
+}
+
+fn is_1_7(ch: &Choice) -> bool {
+    ch.style == ChoiceStyle::Pictures
+        || ch
+            .options
+            .iter()
+            .any(|o| o.image.is_some() || !o.shows.is_empty())
+}
+
+/// A choice without pictures and without what its options show. Their buttons do the same thing with
+/// another value, so one of them stays, in words that fit every option.
+fn plain_choice(ch: &Choice) -> Component {
+    let button = ch
+        .options
+        .iter()
+        .flat_map(|o| &o.shows)
+        .find_map(|c| match c {
+            Component::Button(b) => Some(Component::Button(Button {
+                label: "Continue".into(),
+                a11y_label: None,
+                ..b.clone()
+            })),
+            _ => None,
+        });
+    let mut plain = ch.clone();
+    if plain.style == ChoiceStyle::Pictures {
+        plain.style = ChoiceStyle::Menu;
+    }
+    for o in &mut plain.options {
+        o.image = None;
+        o.shows.clear();
+    }
+    match button {
+        None => Component::Choice(plain),
+        Some(b) => Component::VStack(Stack {
+            children: vec![Component::Choice(plain), b],
+            ..Stack::default()
+        }),
+    }
 }
 
 fn plain_text(id: &Option<String>, text: String) -> Component {
@@ -402,6 +466,43 @@ mod tests {
         assert_eq!(
             l.rows[1].leading,
             Some(RowLeading::Icon { icon: Icon::Check })
+        );
+    }
+
+    #[test]
+    fn clients_below_1_7_can_still_choose_and_go_on() {
+        use crate::build::*;
+        let screen = Screen::push("t", "/t").body(ui![
+            form(
+                "f",
+                ui![choice(
+                    "days",
+                    "How long",
+                    vec![
+                        option("7", "7 days")
+                            .shows(ui![button("Add 7 days", Action::submit("x.add"))]),
+                        option("14", "14 days")
+                            .shows(ui![button("Add 14 days", Action::submit("x.add"))]),
+                    ]
+                )
+                .value("7")]
+            ),
+            pictures([picture(
+                "https://x.test/a.webp",
+                "Pots",
+                Action::navigate("/a")
+            )]),
+        ]);
+        assert_eq!(screen.clone().for_client(&Capabilities::full()), screen);
+        let mut caps = Capabilities::baseline();
+        caps.version = BuiVersion::V1_6;
+        let old = screen.for_client(&caps);
+        let names: Vec<_> = old.walk().iter().map(|c| c.type_name()).collect();
+        assert_eq!(names, ["form", "vstack", "choice", "button", "list"]);
+        let text = serde_json::to_string(&old).unwrap();
+        assert!(
+            text.contains("Continue") && !text.contains("shows"),
+            "{text}"
         );
     }
 

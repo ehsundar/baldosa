@@ -1,0 +1,30 @@
+{
+  "body": [
+    {
+      "items": [
+        {
+          "action": {
+            "route": "/a",
+            "type": "navigate"
+          },
+          "image": "https://cdn.baldosa.app/i/a/512.webp",
+          "title": "Pots"
+        },
+        {
+          "action": {
+            "route": "/b",
+            "type": "navigate"
+          },
+          "image": "https://cdn.baldosa.app/i/b/512.webp",
+          "title": "Glaze workshop"
+        }
+      ],
+      "type": "pictures"
+    }
+  ],
+  "bui": "1.7",
+  "id": "component.pictures",
+  "presentation": "push",
+  "route": "/dev/gallery/component.pictures",
+  "title": "pictures"
+}

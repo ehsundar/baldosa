@@ -23,6 +23,7 @@ import {
   TextNode,
 } from './content';
 import { EmbedNode } from './embed';
+import { PicturesNode } from './pictures';
 import { ChoiceNode, HiddenNode, StepperNode, TextInputNode, ToggleNode } from './inputs';
 import { ButtonNode, FormNode, IconButtonNode, LinkNode, MenuNode } from './interactive';
 import {
@@ -92,7 +93,7 @@ export function BuiNode({ node }: { node: unknown }): ReactNode {
     case 'text_area':
       return <TextInputNode node={c} />;
     case 'choice':
-      return <ChoiceNode node={c} />;
+      return <ChoiceNode node={c} shows={(nodes) => <BuiChildren nodes={nodes} />} />;
     case 'toggle':
       return <ToggleNode node={c} />;
     case 'stepper':
@@ -119,6 +120,8 @@ export function BuiNode({ node }: { node: unknown }): ReactNode {
       return <StatsNode node={c} />;
     case 'day_chart':
       return <DayChartNode node={c} />;
+    case 'pictures':
+      return <PicturesNode node={c} />;
     case 'native': {
       const Island = islands[c.island];
       if (!Island) return <BuiNode node={c.fallback} />;

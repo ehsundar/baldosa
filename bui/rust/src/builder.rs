@@ -295,7 +295,7 @@ component_from!(
     Choice => Choice, Toggle => Toggle, Stepper => Stepper, Hidden => Hidden, Button => Button,
     IconButton => IconButton, Link => Link, Form => Form, Native => Native, Menu => Menu,
     Embed => Embed, Progress => Progress, Squares => Squares, Stats => Stats,
-    DayChart => DayChart,
+    DayChart => DayChart, Pictures => Pictures,
 );
 
 macro_rules! with_id {
@@ -344,6 +344,7 @@ with_id!(
     Squares,
     Stats,
     DayChart,
+    Pictures,
 );
 
 // --- Layout -----------------------------------------------------------------------------------
@@ -964,11 +965,23 @@ pub fn option(value: impl Into<String>, label: impl Into<String>) -> ChoiceOptio
     ChoiceOption {
         value: value.into(),
         label: label.into(),
-        detail: None,
+        ..ChoiceOption::default()
     }
 }
 
 impl ChoiceOption {
+    /// The option's picture, for [`ChoiceStyle::Pictures`] (BUI 1.7).
+    pub fn image(mut self, url: impl Into<String>) -> Self {
+        self.image = Some(url.into());
+        self
+    }
+
+    /// What stands under the options while this one is chosen (BUI 1.7).
+    pub fn shows(mut self, children: Vec<Component>) -> Self {
+        self.shows = children;
+        self
+    }
+
     pub fn detail(mut self, d: impl Into<String>) -> Self {
         self.detail = Some(d.into());
         self
@@ -1425,6 +1438,22 @@ impl Progress {
     }
 }
 
+/// `pictures` (BUI 1.7): pictures with their names, three to a line.
+pub fn pictures(items: impl IntoIterator<Item = Picture>) -> Pictures {
+    Pictures {
+        items: items.into_iter().collect(),
+        ..Pictures::default()
+    }
+}
+
+pub fn picture(image: impl Into<String>, title: impl Into<String>, action: Action) -> Picture {
+    Picture {
+        image: image.into(),
+        title: title.into(),
+        action,
+    }
+}
+
 /// `squares` (BUI 1.6): `value` of `total` days, 15 to a line; [`Squares::style`] for the other kinds.
 pub fn squares(label: impl Into<String>, value: u32, total: u32) -> Squares {
     Squares {
@@ -1517,7 +1546,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&screen).unwrap(),
             json!({
-                "bui": "1.6", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
+                "bui": "1.7", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
                 "presentation": "sheet", "detents": ["medium", "large"],
                 "refresh": { "on_appear": true, "keys": ["tile:3:-4"] },
                 "toolbar": [{ "type": "icon_button", "icon": "share", "label": "Share",

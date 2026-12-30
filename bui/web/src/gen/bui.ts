@@ -76,6 +76,8 @@ type: "squares"
 type: "stats"
 }) | (DayChart & {
 type: "day_chart"
+}) | (Pictures & {
+type: "pictures"
 }) | (Native & {
 type: "native"
 }))
@@ -776,7 +778,7 @@ required?: boolean
 /**
  * How a `choice` is presented.
  */
-style?: ("segmented" | "list" | "menu")
+style?: (("segmented" | "list" | "menu") | "pictures")
 /**
  * Selected option `value`; none selected when absent.
  */
@@ -790,7 +792,16 @@ export interface ChoiceOption {
  * Secondary text, e.g. a price.
  */
 detail?: (string | null)
+/**
+ * The option's picture; every option of a `pictures` choice has one. BUI 1.7.
+ */
+image?: (string | null)
 label: string
+/**
+ * Shown under the options while this one is chosen: what it would do, and the button that does it.
+ * No inputs. BUI 1.7: older clients get the options, then one plain button ([`crate::screen::adapt`]).
+ */
+shows?: Component[]
 value: string
 }
 /**
@@ -1042,6 +1053,8 @@ type: "squares"
 type: "stats"
 }) | (DayChart & {
 type: "day_chart"
+}) | (Pictures & {
+type: "pictures"
 }) | (Native & {
 type: "native"
 }))
@@ -1149,6 +1162,24 @@ export interface ChartDay {
  */
 label: string
 value: number
+}
+/**
+ * `pictures`: one or more pictures with their names, three to a line.
+ */
+export interface Pictures {
+id?: (string | null)
+items: Picture[]
+}
+/**
+ * One picture of `pictures`.
+ */
+export interface Picture {
+action: Action
+/**
+ * Square.
+ */
+image: string
+title: string
 }
 /**
  * Props of `tile_preview`.

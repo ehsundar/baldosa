@@ -813,6 +813,67 @@ fn components() -> Vec<Fixture> {
             )]),
         )
         .since("1.6"),
+        fx(
+            "component.choice_shows",
+            "BUI 1.7. Two choices. \"Which picture\": two square pictures, the first chosen. \"How long\": 7 and 14 days, 7 \
+             chosen, and under them seven brighter squares and the button \"Add 7 days\"; choosing 14 days changes both. \
+             Clients without 1.7 get a menu, the lengths and a button \"Continue\".",
+            screen("component.choice_shows", "choice_shows").body(ui![form(
+                "f",
+                ui![
+                    choice(
+                        "picture",
+                        "Which picture",
+                        vec![
+                            option("a", "Pots").image("https://cdn.baldosa.app/i/a/512.webp"),
+                            option("b", "Glaze").image("https://cdn.baldosa.app/i/b/512.webp"),
+                        ]
+                    )
+                    .style(ChoiceStyle::Pictures)
+                    .value("a"),
+                    choice(
+                        "days",
+                        "How long",
+                        [7u32, 14]
+                            .map(|d| {
+                                option(d.to_string(), format!("{d} days"))
+                                    .detail(format!("{d} coins"))
+                                    .shows(ui![
+                                        squares(format!("{d} more days"), 14, 30).added(d),
+                                        button(
+                                            format!("Add {d} days"),
+                                            Action::submit("rental.renew")
+                                        )
+                                        .primary(),
+                                    ])
+                            })
+                            .to_vec()
+                    )
+                    .style(ChoiceStyle::Segmented)
+                    .value("7")
+                    .required(),
+                ]
+            )]),
+        )
+        .since("1.7"),
+        fx(
+            "component.pictures",
+            "BUI 1.7. Two square pictures side by side with \"Pots\" and \"Glaze workshop\" under them; each opens \
+             something. Clients without 1.7 get a list of rows.",
+            screen("component.pictures", "pictures").body(ui![pictures([
+                picture(
+                    "https://cdn.baldosa.app/i/a/512.webp",
+                    "Pots",
+                    Action::navigate("/a")
+                ),
+                picture(
+                    "https://cdn.baldosa.app/i/b/512.webp",
+                    "Glaze workshop",
+                    Action::navigate("/b")
+                ),
+            ])]),
+        )
+        .since("1.7"),
     ]
 }
 

@@ -31,7 +31,7 @@
       "value": 62
     }
   ],
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "component.squares",
   "presentation": "push",
   "route": "/dev/gallery/component.squares",

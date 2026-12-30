@@ -117,6 +117,17 @@ describe('content', () => {
     expect(screen.getByText('Tue 17 March: 0')).toBeTruthy();
   });
 
+  it('shows what the chosen option would do, and does it', async () => {
+    show(screenFixture('component.choice_shows'));
+    expect(screen.getByRole('radio', { name: 'Pots' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('img', { name: '7 more days' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('radio', { name: /14 days/ }));
+    expect(screen.queryByRole('button', { name: 'Add 7 days' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add 14 days' })).toBeTruthy();
+    show(screenFixture('component.pictures'));
+    expect(screen.getByRole('button', { name: 'Glaze workshop' })).toBeTruthy();
+  });
+
   it('renders an empty list as its empty state', () => {
     show(screenFixture('state.empty'));
     expect(screen.getByText('No history')).toBeTruthy();

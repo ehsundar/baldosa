@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: checked(moved)
 ---
 {
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "first_tile",
   "route": "/rent/3/-4/with/01930000-0000-7000-8000-0000000001f5",
   "presentation": "sheet",

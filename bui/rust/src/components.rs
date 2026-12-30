@@ -113,6 +113,11 @@ pub enum Component {
     /// A column of squares per day. BUI 1.6: older clients get a `text` with the sum.
     DayChart(DayChart),
 
+    // --- BUI 1.7 ------------------------------------------------------------------------------
+    /// Pictures with their names, three to a line, each leading somewhere. BUI 1.7: older clients get a
+    /// `list`.
+    Pictures(Pictures),
+
     // --- Native islands -----------------------------------------------------------------------
     /// A hand-written native piece with a mandatory core fallback.
     Native(Native),
@@ -156,6 +161,7 @@ impl Component {
             Self::Squares(_) => "squares",
             Self::Stats(_) => "stats",
             Self::DayChart(_) => "day_chart",
+            Self::Pictures(_) => "pictures",
             Self::Native(_) => "native",
         }
     }
@@ -196,6 +202,7 @@ impl Component {
             Self::Squares(c) => c.id.as_deref(),
             Self::Stats(c) => c.id.as_deref(),
             Self::DayChart(c) => c.id.as_deref(),
+            Self::Pictures(c) => c.id.as_deref(),
             Self::Native(c) => c.id.as_deref(),
         }
     }
@@ -215,7 +222,7 @@ impl Component {
     }
 
     /// Direct child components (stack / section / card / form children, a list's `empty` component,
-    /// an island's fallback). Rows inside a list and buttons inside banners are not components.
+    /// what a choice's options show, an island's fallback). Rows inside a list and buttons inside banners are not components.
     pub fn children(&self) -> Vec<&Component> {
         match self {
             Self::VStack(c) | Self::HStack(c) => c.children.iter().collect(),
@@ -223,6 +230,7 @@ impl Component {
             Self::Card(c) => c.children.iter().collect(),
             Self::Form(c) => c.children.iter().collect(),
             Self::List(c) => c.empty.iter().map(AsRef::as_ref).collect(),
+            Self::Choice(c) => c.options.iter().flat_map(|o| &o.shows).collect(),
             Self::Native(n) => vec![&n.fallback],
             Self::Embed(e) => vec![&e.fallback],
             _ => Vec::new(),
@@ -237,6 +245,7 @@ impl Component {
             Self::Card(c) => c.children.iter_mut().collect(),
             Self::Form(c) => c.children.iter_mut().collect(),
             Self::List(c) => c.empty.iter_mut().map(AsMut::as_mut).collect(),
+            Self::Choice(c) => c.options.iter_mut().flat_map(|o| &mut o.shows).collect(),
             Self::Native(n) => vec![&mut n.fallback],
             Self::Embed(e) => vec![&mut e.fallback],
             _ => Vec::new(),
@@ -255,6 +264,7 @@ impl Component {
                 | Self::Squares(_)
                 | Self::Stats(_)
                 | Self::DayChart(_)
+                | Self::Pictures(_)
         )
     }
 }
@@ -770,6 +780,9 @@ pub enum ChoiceStyle {
     #[default]
     List,
     Menu,
+    /// The options' pictures, three to a line; the labels are their accessible names. BUI 1.7: older
+    /// clients get `menu`.
+    Pictures,
 }
 
 /// One option of a `choice`.
@@ -780,6 +793,13 @@ pub struct ChoiceOption {
     /// Secondary text, e.g. a price.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// The option's picture; every option of a `pictures` choice has one. BUI 1.7.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// Shown under the options while this one is chosen: what it would do, and the button that does it.
+    /// No inputs. BUI 1.7: older clients get the options, then one plain button ([`crate::screen::adapt`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shows: Vec<Component>,
 }
 
 /// `choice`.
@@ -928,6 +948,25 @@ pub struct Form {
     pub children: Vec<Component>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submit: Option<Action>,
+}
+
+// --- BUI 1.7 ----------------------------------------------------------------------------------
+
+/// One picture of `pictures`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Picture {
+    /// Square.
+    pub image: String,
+    pub title: String,
+    pub action: Action,
+}
+
+/// `pictures`: one or more pictures with their names, three to a line.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Pictures {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub items: Vec<Picture>,
 }
 
 #[cfg(test)]

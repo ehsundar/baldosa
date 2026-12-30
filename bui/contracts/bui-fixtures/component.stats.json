@@ -16,7 +16,7 @@
       "type": "stats"
     }
   ],
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "component.stats",
   "presentation": "push",
   "route": "/dev/gallery/component.stats",

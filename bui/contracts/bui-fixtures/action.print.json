@@ -23,7 +23,7 @@
       "type": "button"
     }
   ],
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "action.print",
   "presentation": "push",
   "route": "/dev/gallery/action.print",

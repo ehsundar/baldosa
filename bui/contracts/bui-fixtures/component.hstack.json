@@ -47,7 +47,7 @@
       "type": "hstack"
     }
   ],
-  "bui": "1.6",
+  "bui": "1.7",
   "id": "component.hstack",
   "presentation": "push",
   "route": "/dev/gallery/component.hstack",
