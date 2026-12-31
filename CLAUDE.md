@@ -7,7 +7,7 @@ blog and content other apps mount or embed, `cms/docs/cms.md`), the **store** (`
 grants to apps, Stripe, invoices, refunds, and the platform coin wallet, `store/docs/store.md`; its wire contract
 with apps is `store/docs/store-contract.md`), the shared server-driven
 UI **BUI** (`bui/`), **stats** (`stats/`: what happened in the apps, counted from the bus,
-`stats/docs/stats.md`), **Scribe** (`scribe/`: what is said near a device, as text and never as sound,
+`stats/docs/stats.md`), **Scribe** (`scribe/`: what is said near a device, as text, and as sound only if somebody records it,
 `scribe/docs/scribe.md`), the shared **bus** (`bus/`: pub/sub, retries and schedules on each app's Postgres,
 `bus/docs/bus.md`), the one binary `baldosa` that runs every app (`cli/`, on `kit/`; `kit/docs/app-template.md`), the
 VM's configuration (`platform/`), the landing page (`landing/`) and **mosaic** (`mosaic/`: the platform on an ESP32-S3

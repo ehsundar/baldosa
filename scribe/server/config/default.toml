@@ -37,17 +37,34 @@ switch_ratio = 4.0
 switch_after_secs = [2, 4]
 # How many ways of reading a sentence are followed at once; 1 is the fastest.
 beam = 4
-# A silence this long starts a new conversation.
-conversation_gap_secs = 300
 # Without sound for this long, the models leave the memory (about 130 MB).
 idle_secs = 120
+
+[sessions]
+# A session that nobody stopped is over after this long without sound: the device lost its power or its network.
+quiet_secs = 1_800
+# How often scribe looks for those.
+look_secs = 300
+
+[storage]
+# The platform's private bucket (MinIO locally, R2 in production), for the sound of sessions that are recorded:
+# `scribe/recordings/<person>/<session>/<part>.wav`. With the development key in production no sound is kept.
+endpoint = "http://localhost:9000"
+region = "auto"
+access_key_id = "baldosa-dev"
+secret_access_key = "baldosa-dev-secret"
+public_bucket = "baldosa-public"
+private_bucket = "baldosa-private"
+force_path_style = true
+request_timeout_secs = 45
+key_prefix = "scribe/"
 
 [bus]
 # Scribe's part of the bus (bus/docs/bus.md): its subscriptions run inside `serve`.
 workers              = 1
 beat_ms              = 1_000
-lease_secs           = 60
-handler_timeout_secs = 30
+lease_secs           = 90
+handler_timeout_secs = 60
 batch_size           = 100
 retry_base_ms        = 5_000
 retry_max_ms         = 3_600_000
@@ -61,16 +78,22 @@ piece_bytes = 66_150
 # Nobody may wait longer than this for the words of one piece.
 answer_secs = 12
 
+[limits.recordings]
+# One part of a recording: 10 minutes of sound, 13 MB. A browser loads a whole part before it plays.
+part_bytes = 13_230_000
+# All the sound of one person: 5 GB, about 63 hours of speech. After that only the text is kept.
+person_bytes = 5_000_000_000
+
 [limits.screens]
 # Days on the first screen and on each older one.
 days = 14
-# Conversations on one of them. Days are never cut, unless a single one has more.
-conversations = 300
-# Lines of a conversation on one screen.
+# Sessions on one of them. Days are never cut, unless a single one has more.
+sessions = 300
+# Lines of a session on one screen.
 lines = 200
 # Lines a search shows.
 results = 100
-# Characters of a search, and of a conversation's first words in a list.
+# Characters of a search, and of a session's first words in a list.
 search_chars = 100
 preview_chars = 120
 

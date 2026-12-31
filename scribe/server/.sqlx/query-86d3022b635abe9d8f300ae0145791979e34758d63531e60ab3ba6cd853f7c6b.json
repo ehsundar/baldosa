@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions SET last_piece_at = now(), last_seq = greatest(last_seq, $2),\n                heard_until = greatest(heard_until, $3), with_sound = with_sound OR $4, sound_missing = sound_missing OR $5\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Timestamptz",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "86d3022b635abe9d8f300ae0145791979e34758d63531e60ab3ba6cd853f7c6b"
+}

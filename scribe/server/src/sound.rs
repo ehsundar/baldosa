@@ -22,6 +22,34 @@ fn from_mu_law(byte: u8) -> f32 {
     sample / 32_768.0
 }
 
+/// A WAV file of a device's sound, which every browser plays as it is.
+pub fn wav(pieces: &[Vec<u8>]) -> Vec<u8> {
+    const MU_LAW: u16 = 7;
+    let bytes: usize = pieces.iter().map(Vec::len).sum();
+    let padding = bytes % 2; // chunks have an even length
+    let word = |n: usize| u32::try_from(n).unwrap_or(u32::MAX).to_le_bytes();
+    let mut file = Vec::with_capacity(58 + bytes + padding);
+    file.extend(b"RIFF");
+    file.extend(word(50 + bytes + padding));
+    file.extend(b"WAVEfmt ");
+    file.extend(word(18));
+    file.extend(MU_LAW.to_le_bytes());
+    file.extend(1_u16.to_le_bytes()); // channels
+    file.extend(word(RATE));
+    file.extend(word(RATE)); // bytes a second
+    file.extend(1_u16.to_le_bytes()); // bytes a sample
+    file.extend(8_u16.to_le_bytes()); // bits a sample
+    file.extend(0_u16.to_le_bytes()); // nothing more about the format
+    file.extend(b"fact");
+    file.extend(word(4));
+    file.extend(word(bytes));
+    file.extend(b"data");
+    file.extend(word(bytes));
+    pieces.iter().for_each(|p| file.extend_from_slice(p));
+    file.resize(file.len() + padding, 0xFF);
+    file
+}
+
 /// Turns pieces of a device's sound into what the recognition wants, without clicks between the pieces. It is 20 ms
 /// behind, so [`Resampler::finish`] at the end.
 #[derive(Default)]
@@ -72,6 +100,18 @@ mod tests {
         assert_eq!(from_mu_law(0x7F), 0.0);
         assert_eq!(from_mu_law(0x80), 32_124.0 / 32_768.0);
         assert_eq!(from_mu_law(0x00), -32_124.0 / 32_768.0);
+    }
+
+    #[test]
+    fn a_wav_file_says_how_long_it_is() {
+        let file = wav(&[vec![1; 3], vec![2; 2]]);
+        let word = |at: usize| u32::from_le_bytes(file[at..at + 4].try_into().unwrap());
+        assert_eq!((&file[..4], &file[8..16]), (&b"RIFF"[..], &b"WAVEfmt "[..]));
+        assert_eq!(word(4) as usize, file.len() - 8);
+        assert_eq!((word(24), word(28)), (22_050, 22_050));
+        assert_eq!((&file[38..42], word(46)), (&b"fact"[..], 5));
+        assert_eq!((&file[50..54], word(54)), (&b"data"[..], 5));
+        assert_eq!(&file[58..], [1, 1, 1, 2, 2, 0xFF]);
     }
 
     /// As the device does it (box_microphone.c).

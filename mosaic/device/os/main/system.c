@@ -532,11 +532,15 @@ static const char *remove_app(app_t *app, const cJSON *params)
     return NULL;
 }
 
-static const char *start_listening(app_t *app, const cJSON *params) { return listen_start(); }
+static const char *start_listening(app_t *app, const cJSON *params)
+{
+    return listen_start(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "record")));
+}
+
 static const char *stop_listening(app_t *app, const cJSON *params) { listen_stop(); return NULL; }
 static const char *toggle_listening(app_t *app, const cJSON *params)
 {
-    return listen_is_on() ? stop_listening(app, params) : listen_start();
+    return listen_is_on() ? stop_listening(app, params) : start_listening(app, params);
 }
 
 static const char *sync_apps(app_t *app, const cJSON *params) { sync_start(true); return NULL; }

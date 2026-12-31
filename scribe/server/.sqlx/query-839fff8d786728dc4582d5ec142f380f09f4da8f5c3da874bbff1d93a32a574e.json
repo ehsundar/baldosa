@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM conversations ORDER BY id LIMIT 1",
+  "query": "SELECT id FROM sessions ORDER BY id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "conversations",
+            "table": "sessions",
             "name": "id"
           }
         }
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "3a26c04bd16f392b6a3a8ce89d03387c8809cc00c547972bef7a525129214048"
+  "hash": "839fff8d786728dc4582d5ec142f380f09f4da8f5c3da874bbff1d93a32a574e"
 }

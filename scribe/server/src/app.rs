@@ -9,16 +9,17 @@ use axum::{
     middleware,
     routing::{get, post},
 };
+use media::storage::{Prefixed, S3Bucket, Storage};
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 
 use crate::{
-    auth,
+    SCHEMA, auth,
     config::Config,
     error::ApiError,
     listening::{self, Listeners},
     recogniser::{Engine, TinyAsr},
-    ui,
+    recordings, ui,
 };
 
 #[derive(Clone)]
@@ -26,6 +27,9 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub db: PgPool,
     pub listeners: Arc<Listeners>,
+    pub bus: bus::Publisher,
+    /// Scribe's folder of the private bucket.
+    pub bucket: Prefixed<S3Bucket>,
 }
 
 impl AppState {
@@ -41,6 +45,11 @@ impl AppState {
     pub fn with_engine(config: Config, db: PgPool, engine: Arc<dyn Engine>) -> Self {
         Self {
             listeners: Arc::new(Listeners::new(engine, config.limits.listening)),
+            bus: bus::Publisher::new(SCHEMA, config.limits.bus.clone()),
+            bucket: Prefixed::new(
+                Storage::new(&config.storage.s3).private(),
+                config.storage.key_prefix.clone(),
+            ),
             config: Arc::new(config),
             db,
         }
@@ -55,6 +64,8 @@ pub fn router(state: AppState) -> Router {
             "/v1/device/sound/{session}",
             post(listening::post).layer(DefaultBodyLimit::max(piece_limit)),
         )
+        .route("/v1/device/sound/{session}/end", post(listening::end))
+        .route("/v1/recordings/{id}", get(recordings::get))
         .route("/v1/ui/screens", get(ui::get_root_screen))
         // The home route `/` (clients ask for `/v1/ui/screens` + `/`).
         .route("/v1/ui/screens/", get(ui::get_root_screen))

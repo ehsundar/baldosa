@@ -1,6 +1,6 @@
 [package]
 name = "scribe"
-description = "Scribe (ADR-0073): a device sends what it hears, the server writes it down and keeps only the text (run by the `baldosa` binary)."
+description = "Scribe (ADR-0073): a device sends what it hears, the server writes it down and keeps the text, with the sound if somebody wants it (run by the `baldosa` binary)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,6 +11,7 @@ bui.workspace = true
 bui-server.workspace = true
 bus.workspace = true
 kit.workspace = true
+media.workspace = true
 tinyasr = { path = "../tinyasr" }
 
 anyhow.workspace = true

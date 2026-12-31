@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM sessions s WHERE id = $1\n           AND NOT EXISTS (SELECT 1 FROM lines WHERE session_id = s.id)\n           AND NOT EXISTS (SELECT 1 FROM recordings WHERE session_id = s.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "446e7e2efd1e5b03de9415adfd8b6ed2b921ef9ac31db7b71b31c71ea356de4d"
+}

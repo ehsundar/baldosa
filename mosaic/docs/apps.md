@@ -155,7 +155,7 @@ packages against it, and the device checks again when an action runs, also one t
 | `screen` | | `system.screen.keep_on`, `.wake`, `.off` |
 | `motion` | `motion.up` is the edge that is on top: `top`, `right`, `bottom` or `left`; `motion.face_down` | |
 | `microphone` | `microphone.level`, 0-100. Nothing is recorded | |
-| `listen` | `listen.on`, `.problem`; live: `.level`, `.lines`, `.open` | `system.listen.start`, `.stop`, `.toggle`: speech goes to [Scribe](../../scribe/docs/scribe.md), which answers with the words. One for the whole device: it goes on behind other apps with a red dot on every screen, and is off after a restart |
+| `listen` | `listen.on`, `.recording`, `.problem`; live: `.level`, `.lines`, `.open` | `system.listen.start`, `.stop`, `.toggle`: speech goes to [Scribe](../../scribe/docs/scribe.md), which answers with the words and keeps them as a session, with the sound if `record` is true. One for the whole device: it goes on behind other apps with a red dot on every screen, a wide one while the sound is kept, and is off after a restart |
 | `timer` | `timer`, the app's own | `system.timer.start`, `.toggle` (pause and go on), `.stop`: one timer for each app; it rings over any app |
 | `storage` | `data`, the app's own; `history` | `system.data.set`, `.add` (starting again at `wrap`), `.toggle`, `.clear`; `system.history.add` counts per day for a week, once the date is set. 4 KB of JSON, deleted with the app |
 | `account` | `account.owner` | |

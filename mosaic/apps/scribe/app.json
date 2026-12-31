@@ -1,9 +1,9 @@
 {
   "id": "scribe",
   "name": "Scribe",
-  "summary": "Writes down what is said around the device, in English and Persian. The sound is never kept.",
-  "version": 1,
-  "api": 6,
+  "summary": "Writes down what is said around the device, in English and Persian. The sound is kept only if you record it.",
+  "version": 2,
+  "api": 7,
   "permissions": [
     "listen"
   ],
@@ -31,7 +31,7 @@
           "type": "text",
           "style": "caption",
           "tone": "secondary",
-          "text": "Tell the people around you before you start. A red dot shows on every screen while it listens."
+          "text": "Tell the people around you before you start. A red dot shows on every screen while it listens, a wide one while it records."
         },
         {
           "type": "transcript",
@@ -57,11 +57,31 @@
           "$unless": "listen.on",
           "type": "button",
           "style": "primary",
-          "label": "Start listening",
+          "label": "Write it down",
           "action": {
             "type": "call",
             "action_id": "system.listen.start"
           }
+        },
+        {
+          "$unless": "listen.on",
+          "type": "button",
+          "style": "secondary",
+          "label": "Write it down and record",
+          "action": {
+            "type": "call",
+            "action_id": "system.listen.start",
+            "params": {
+              "record": true
+            }
+          }
+        },
+        {
+          "$if": "listen.recording",
+          "type": "text",
+          "style": "caption",
+          "tone": "secondary",
+          "text": "The sound of this session is kept too."
         },
         {
           "$if": "listen.on",

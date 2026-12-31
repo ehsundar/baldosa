@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sessions (user_id, day, started_at, heard_until, ended_at)\n             SELECT $1, d, t, t, t FROM (SELECT make_date(2026, 12, $2) AS d,\n                                             make_timestamptz(2026, 12, $2, $3, 0, 0, 'UTC') AS t) x",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c013c71ccd5459eff79883b9126b571515d8e1805580948bd24180a741bb8d22"
+}

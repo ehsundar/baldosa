@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT max(ended_at) FROM conversations\n         WHERE user_id = $1 AND ended_at BETWEEN $2 AND $2 + make_interval(secs => $3)",
+  "query": "SELECT max(said_until) FROM sessions\n         WHERE user_id = $1 AND said_until BETWEEN $2 AND $2 + make_interval(secs => $3)",
   "describe": {
     "columns": [
       {
@@ -21,5 +21,5 @@
       null
     ]
   },
-  "hash": "d4110aa27eea32d7a7ce50278e3a27446109a138fa01422fb5bad9db8f2eedaa"
+  "hash": "8a4e9a7919b6a23cadfd85d6027a6229ba43c2a5a4d63bf47e258c14f0219bac"
 }

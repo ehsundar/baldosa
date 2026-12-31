@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, conversation_id, started_at, text FROM lines\n         WHERE conversation_id = $1 AND id > $2 ORDER BY id LIMIT $3",
+  "query": "SELECT id, session_id, started_at, text FROM lines\n         WHERE session_id = $1 AND id > $2 ORDER BY id LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -16,12 +16,12 @@
       },
       {
         "ordinal": 1,
-        "name": "conversation_id",
+        "name": "session_id",
         "type_info": "Int8",
         "origin": {
           "Table": {
             "table": "lines",
-            "name": "conversation_id"
+            "name": "session_id"
           }
         }
       },
@@ -62,5 +62,5 @@
       false
     ]
   },
-  "hash": "701557a8f6bec7283e9e83211028c58919d9acef6bc02a655d025246659912ca"
+  "hash": "59f368dba2e5891da96863bf0bdcac273f8d5d5c5130945a10858e9c188a616c"
 }

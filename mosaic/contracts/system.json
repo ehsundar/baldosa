@@ -2,7 +2,7 @@
   "about": "What mosaic's system offers to apps, in JSON and in C (mosaic/docs/sdk.md). `capabilities` is for JSON: `data` is a sample of what placeholders can read, `calls` the actions with their parameters: a type (`action` is one of the package's own `actions`, as `app.<name>`), or the allowed values. `basic` needs no permission. The server checks packages against this file; device/os/main/system.c implements it.",
   "live_about": "Values that a screen may show with `$live`: the component alone follows them, many times a second (docs/apps.md §3).",
   "live": ["microphone.level", "listen.level", "listen.lines", "listen.open"],
-  "api": 6,
+  "api": 7,
   "capabilities": {
     "basic": {
       "data": {
@@ -40,14 +40,14 @@
       "data": { "microphone": { "level": 20 } }
     },
     "listen": {
-      "summary": "Listens to what is said, also after you leave it, and has the server write it down. The sound is not kept",
+      "summary": "Listens to what is said, also after you leave it, and has the server write it down. The sound is kept only if you choose to record it",
       "data": {
         "listen": {
-          "on": true, "problem": "No connection. What is said is kept for a while.",
+          "on": true, "recording": true, "problem": "No connection. What is said is kept for a while.",
           "level": 40, "open": "and then we", "lines": [{ "text": "Good morning.", "at": "2026-12-31T09:05:00Z" }]
         }
       },
-      "calls": { "system.listen.start": {}, "system.listen.stop": {}, "system.listen.toggle": {} }
+      "calls": { "system.listen.start": { "record": "boolean" }, "system.listen.stop": {}, "system.listen.toggle": { "record": "boolean" } }
     },
     "timer": {
       "summary": "Starts a timer that rings after you leave the app",
