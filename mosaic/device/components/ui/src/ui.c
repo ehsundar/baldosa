@@ -33,6 +33,7 @@ lv_obj_t *ui_text(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, con
     lv_obj_t *label = lv_label_create(parent);
     lv_obj_set_style_text_font(label, font, 0);
     lv_obj_set_style_text_color(label, color, 0);
+    lv_obj_set_style_base_dir(label, LV_BASE_DIR_AUTO, 0); // Persian starts at the right
     lv_label_set_text(label, text);
     return label;
 }

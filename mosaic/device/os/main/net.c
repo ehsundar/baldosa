@@ -295,9 +295,12 @@ net_answer_t net_request(const net_request_t *request)
         free(receiving.answer.data);
         receiving = (receiving_t){.request = request};
         error = perform(connection, url, request, &receiving);
+        // The client gives up at a 401 that offers no way to sign in, before the body. It is an answer all the same
+        bool refused = error != ESP_OK && esp_http_client_get_status_code(connection->client) == 401;
+        error = refused ? ESP_OK : error;
         connection->used = esp_log_timestamp() + 1;
         receiving.answer.status = error == ESP_OK ? esp_http_client_get_status_code(connection->client) : 0;
-        if (error != ESP_OK) {
+        if (error != ESP_OK || refused) {
             close_connection(connection);
             if (!reused) {
                 break;

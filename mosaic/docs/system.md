@@ -39,6 +39,7 @@ See [modules.md](modules.md) for everything around it. Apps made of BUI screens 
 
 - **Hearing:** `box_microphone_hear()` gives it every 50 ms as µ-law, also while no app uses the microphone.
 - **Silence stays here:** [`pieces.c`](../device/os/main/pieces.c) knows how quiet the room is, starts half a second before anything 8 dB louder, and ends after 2 seconds of silence.
+- **The level** (`listen.level`) is measured from that quiet, not on the scale of `microphone.level`, where speech across a desk hardly moves.
 - **Pieces of a second** go to Scribe one after the other, as jobs of `net.c`. They stay in PSRAM until the server has written down their words: up to two minutes, fewer if memory is short.
   After that the oldest are lost.
 - **Another owner, or none,** ends it, and everything of the last one goes: the words on the screen and the sound that waits.

@@ -12,7 +12,7 @@ _Nothing._
 
 ## Waiting on the owner
 
-- **B-52** · scribe, mosaic · Scribe is tried on the board (connect it by USB): hearing across the desk, the meter, Persian text, scrolling, a day of listening
+- **B-52** · scribe, mosaic · Scribe is tried on the board by a person: spoken Persian, two people across the desk, a day of listening (English, the meter, the dot and how Persian looks were tried, 2026-12-31)
 - **B-53** · scribe · Scribe goes to production, and its speed there is measured ([steps](../scribe/docs/scribe.md#7-switching-it-on-in-production)); B-51 first, the disk is nearly full
 - **B-32** · all · friends who joined before v0.1.23 get 30 coins by hand (admin site, Accounts)
 - **B-38** · tiles · once on the live site, in the installed app: sign-in with Google, a picture, pay, wall (the same way works locally in the installed app with the development sign-in, 2026-12-29)

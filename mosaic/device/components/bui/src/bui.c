@@ -14,6 +14,7 @@
 #define SIDE       160 // narrowest column next to something else, before it moves to a line of its own
 
 LV_FONT_DECLARE(bui_font_icons)
+LV_FONT_DECLARE(ui_font_persian)
 
 static const char *TAG = "bui";
 
@@ -26,7 +27,7 @@ static const char *TAG = "bui";
 #define RING       264 // leaves room for a button below it
 #define LIVE       4   // components of one page that follow values
 #define METER      21  // columns, like the web
-#define METER_HIGH 120
+#define METER_HIGH 88
 #define METER_LOW  8
 #define READ_EVERY 4   // words change less often than a sound
 #define AT_END     80  // so close to the end counts as being there
@@ -296,11 +297,35 @@ static lv_obj_t *card(lv_obj_t *parent)
     return box;
 }
 
+// Persian letters reach further down than Latin ones, so a line with them is as high as their font says, and Latin words
+// in it come from the other one. A little room at the side, because the first letter reaches out of it.
+static void suit_script(lv_obj_t *label, const char *text)
+{
+    static lv_font_t persian, latin;
+    if (persian.dsc == NULL) { // copies, because the one falls back to the other as well
+        latin = ui_font_body;
+        latin.fallback = NULL;
+        persian = ui_font_persian;
+        persian.fallback = &latin;
+    }
+    bool rtl = bui_format_is_rtl(text);
+    const lv_font_t *font = lv_obj_get_style_text_font(label, 0);
+    if (rtl && font == &ui_font_body) {
+        lv_obj_set_style_text_font(label, &persian, 0);
+    } else if (!rtl && font == &persian) {
+        lv_obj_set_style_text_font(label, &ui_font_body, 0);
+    }
+    lv_obj_set_style_pad_hor(label, rtl ? 6 : 0, 0);
+}
+
 // Text that breaks into lines
 static lv_obj_t *paragraph(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, const char *text,
                            bool side_by_side)
 {
-    lv_obj_t *label = ui_text(parent, font, color, text);
+    char *shown = bui_format_rtl(text);
+    lv_obj_t *label = ui_text(parent, font, color, shown ? shown : text);
+    free(shown);
+    suit_script(label, text);
     if (side_by_side) {
         lv_obj_set_style_max_width(label, 480 - 4 * UI_MARGIN, 0);
     } else {
@@ -828,9 +853,18 @@ static void set_open_words(const page_t *page, const cJSON *node, lv_obj_t *box)
     lv_obj_t *label = lv_obj_get_child(box, -1);
     const char *open = cJSON_GetStringValue(value_of(page, node, "open"));
     const char *text = open && open[0] ? open : lv_obj_get_child_count(box) == 1 ? text_of(node, "empty") : "";
-    if (strcmp(lv_label_get_text(label), text) != 0) {
-        lv_label_set_text(label, text);
+    lv_obj_set_hidden(label, text[0] == '\0');
+    uint32_t sum = 5381; // of the words, kept with the label, whose own text has its letters joined already
+    for (const char *c = text; *c; c++) {
+        sum = sum * 33 + (uint8_t)*c;
     }
+    char *shown = lv_obj_get_user_data(label) == (void *)(uintptr_t)sum ? NULL : bui_format_rtl(text);
+    if (shown) {
+        lv_label_set_text(label, shown);
+        suit_script(label, text);
+        lv_obj_set_user_data(label, (void *)(uintptr_t)sum);
+    }
+    free(shown);
 }
 
 static void draw_transcript(place_t place, lv_obj_t *parent, const cJSON *node)
@@ -1193,6 +1227,7 @@ bool bui_view_show(bui_view_t *page, cJSON *document)
         return false;
     }
     int scrolled = lv_obj_get_scroll_y(page->content);
+    bool first = page->document == NULL;
     lv_obj_clean(page->content); // before the document, which its objects refer to
     forget_live(page);
     cJSON_Delete(page->document);
@@ -1212,6 +1247,9 @@ bool bui_view_show(bui_view_t *page, cJSON *document)
     draw_children(place, page->content, get(document, "footer"), false);
     lv_obj_update_layout(page->content);
     lv_obj_scroll_to_y(page->content, scrolled, LV_ANIM_OFF);
+    for (int i = 0; first && i < page->live_count; i++) { // what is said now is at the end
+        page->behind |= is(page->live[i].node, "type", "transcript");
+    }
     show_selected(page, false);
     return true;
 }

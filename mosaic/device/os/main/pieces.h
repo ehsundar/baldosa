@@ -31,6 +31,7 @@ typedef struct {
     piece_t open; // being filled, behind the last whole one
     int64_t next_at; // when the sound goes on
     float floor;  // how quiet it is here, in decibels
+    float level;  // how loud it is above that, 0 to 100. Falls slowly, so that the eye can follow
     int quiet;    // blocks since speech
     bool speech;
     uint8_t before[PIECES_BEFORE][PIECES_BLOCK]; // a ring as well

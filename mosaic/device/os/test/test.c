@@ -181,6 +181,17 @@ static int check_pieces(void)
     // A fan is speech at first, and then silence
     hear(&pieces, 20 * 60, 4, -45);
     CHECK(!pieces.speech);
+
+    // The level is measured from how quiet it is, rises at once and falls slowly
+    pieces_init(&pieces, sound, list, ROOM);
+    hear(&pieces, 400, 1, -55);
+    CHECK(pieces.level < 5);
+    hear(&pieces, 1, 1, -41);
+    CHECK(pieces.level > 40 && pieces.level < 60);
+    hear(&pieces, 1, 1, -55);
+    CHECK(pieces.level > 30 && pieces.level < 45);
+    hear(&pieces, 1, 1, -5);
+    CHECK(pieces.level == 100);
     puts("pieces of sound: all checks passed");
     return 0;
 }

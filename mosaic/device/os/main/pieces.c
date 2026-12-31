@@ -6,6 +6,8 @@
 #define FLOOR_LEAST -75.0f
 #define FLOOR_RISE  0.02f // decibels in 50 ms: a fan that starts is quiet again half a minute later
 #define ABOVE       8.0f  // speech is this much louder
+#define FULL        28.0f // and this much is a full level: somebody speaking right in front of it
+#define FALL        0.75f // of the level is left 50 ms later
 #define HANG_ON     40    // blocks of silence that still belong to speech: 2 s. The server ends a sentence after 1.6 s
 
 void pieces_init(pieces_t *pieces, uint8_t *sound, piece_t *list, int room)
@@ -61,6 +63,9 @@ void pieces_add(pieces_t *pieces, const uint8_t block[PIECES_BLOCK], float decib
     float rising = pieces->floor + FLOOR_RISE;
     pieces->floor = decibels < rising ? decibels : rising;
     pieces->floor = pieces->floor < FLOOR_LEAST ? FLOOR_LEAST : pieces->floor;
+    float level = (decibels - pieces->floor) / FULL * 100, falling = pieces->level * FALL;
+    level = level > falling ? level : falling;
+    pieces->level = level < 0 ? 0 : level > 100 ? 100 : level;
     bool loud = decibels > pieces->floor + ABOVE;
     if (!pieces->speech && !loud) {
         memcpy(pieces->before[pieces->before_next], block, PIECES_BLOCK);

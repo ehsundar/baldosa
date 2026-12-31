@@ -22,7 +22,7 @@ flowchart LR
 | Recognition | [`scribe/tinyasr`](../tinyasr), a copy of [TinyASR](https://github.com/dkaraush/tinyasr) (§4) |
 | Web | [`scribe/web`](../web), `/scribe/` |
 
-**Who may.** The role `scribe` (`scribe.*`) or `admin`; it is not part of `member`. A device's token has `scribe.device.*` only
+**Who may.** The role `scribe` (`scribe.*`) or `admin`; it is not part of `member`. A device's token has `scribe.device.*` only, if its owner has it
 ([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)). Everybody sees only what their own device heard, and there is no admin screen.
 
 ## 2. What the device sends
@@ -68,7 +68,7 @@ in it. So the first words of a sentence in the other language can look wrong for
 **Conversations.** After `listening.conversation_gap_secs` (5 minutes) without a word, a new one begins.
 
 **Speed.** On a MacBook with an A18 Pro, one processor does 8 to 12 seconds of speech a second, and an answer takes 60 to 280 ms. Silence costs nothing.
-On the production server it has **not been measured yet**.
+Tried on a board on 2026-12-31: English from a loudspeaker in the same room, live on the screen and right but for one first word. On the production server it has **not been measured yet**.
 
 ## 4. TinyASR and its models
 

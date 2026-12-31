@@ -21,6 +21,7 @@
 #define ROOM_LEAST 20
 #define SPARE      (1024 * 1024) // memory left for everything else
 #define CHECK_MS   100
+#define LEVEL_MS   50
 #define RETRY_MS   5000
 #define LINES      40 // on the screen
 #define TRIES      3  // for a piece that the server cannot understand
@@ -47,7 +48,7 @@ static cJSON *level;
 // Only for the job
 static int64_t ahead;       // of the time since the start: UTC in milliseconds
 static bool ahead_is_known; // for this session. It never changes in one, because pieces belong together by their times
-static int failed, restarted; // in a row
+static int failed, restarted, refused; // in a row
 static lv_obj_t *dot;
 
 // Pieces have the time since the start, which nobody sets while they wait
@@ -156,7 +157,8 @@ static void send_job(void *unused)
     const cJSON *kept = cJSON_GetObjectItemCaseSensitive(json, "kept");
     failed = answer.status == 422 ? failed + 1 : 0;
     restarted = answer.status == 412 ? restarted + 1 : 0;
-    if (answer.status == 401) {
+    refused = answer.status == 401 ? refused + 1 : 0;
+    if (refused) {
         account_drop_token(); // the next one tells whether this device still has an owner
     }
     lock();
@@ -178,7 +180,7 @@ static void send_job(void *unused)
     if (answer.status == 200 && strcmp(asked_by, owner) == 0) {
         take_words(json);
         set_problem("");
-    } else if (any && answer.status != 200 && answer.status != 412) {
+    } else if (any && answer.status != 200 && answer.status != 412 && refused != 1) {
         retry_at = LV_MAX(lv_tick_get(), 1);
         const char *message = text_of(cJSON_GetObjectItemCaseSensitive(json, "error"), "message");
         if (answer.status == 403 || (!token && !no_network && !account_owner()[0])) { // trying again would not help
@@ -194,10 +196,19 @@ static void send_job(void *unused)
     free(answer.data);
 }
 
+static void on_level(lv_timer_t *timer)
+{
+    if (on) {
+        lock();
+        int now = memory ? pieces.level : 0;
+        unlock();
+        cJSON_SetNumberValue(level, now);
+    }
+}
+
 static void on_check(lv_timer_t *timer)
 {
     follow_owner();
-    cJSON_SetNumberValue(level, on ? box_microphone_level() : 0);
     lv_obj_set_hidden(dot, !on);
     if (memory == NULL || job_waits) {
         return;
@@ -265,6 +276,7 @@ void listen_stop(void)
         return;
     }
     on = false;
+    cJSON_SetNumberValue(level, 0);
     box_microphone_hear(NULL);
     box_screen_stay_dim(false);
     lock();
@@ -338,4 +350,5 @@ void listen_init(void)
 
     box_console_add("listen", on_command);
     lv_timer_create(on_check, CHECK_MS, NULL);
+    lv_timer_create(on_level, LEVEL_MS, NULL);
 }

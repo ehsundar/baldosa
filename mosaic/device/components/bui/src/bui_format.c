@@ -1,6 +1,7 @@
 #include "bui_format.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void bui_format_number(char *text, size_t size, long long number, bool sign)
@@ -49,6 +50,49 @@ void bui_format_time(char *text, size_t size, const char *iso, int offset)
     }
     int minutes = (((hour * 60 + minute + offset / 60) % 1440) + 1440) % 1440;
     snprintf(text, size, "%02d:%02d", minutes / 60, minutes % 60);
+}
+
+bool bui_format_is_rtl(const char *text)
+{
+    for (const unsigned char *c = (const unsigned char *)text; *c; c++) {
+        if ((*c >= 0xD8 && *c <= 0xDB) || *c == 0xEF) { // U+0600 to U+06FF, and the joined forms
+            return true;
+        }
+    }
+    return false;
+}
+
+char *bui_format_rtl(const char *text)
+{
+    static const struct {
+        const char *from, *to; // never longer
+    } marks[] = {{"\u200C", "\u061C"}, {"\u2013", "-"}, {"\u2014", "-"}, {"\u2018", "'"}, {"\u2019", "'"},
+                 {"\u201C", "\""}, {"\u201D", "\""}, {"\u2026", "..."}, {"\u00AB", "\""}, {"\u00BB", "\""}};
+    char *shown = malloc(strlen(text) + 1), *to = shown;
+    if (shown == NULL) {
+        return NULL;
+    }
+    if (!bui_format_is_rtl(text)) {
+        return strcpy(shown, text);
+    }
+    while (*text) {
+        const unsigned char *c = (const unsigned char *)text;
+        size_t i = 0, count = sizeof(marks) / sizeof(marks[0]);
+        while (i < count && strncmp(text, marks[i].from, strlen(marks[i].from)) != 0) {
+            i++;
+        }
+        if (i < count) {
+            to = stpcpy(to, marks[i].to);
+            text += strlen(marks[i].from);
+        } else if ((c[0] == 0xDB && c[1] >= 0xB0 && c[1] <= 0xB9) || (c[0] == 0xD9 && c[1] >= 0xA0 && c[1] <= 0xA9)) {
+            *to++ = '0' + (c[1] & 0x0F); // U+06F0 to U+06F9, U+0660 to U+0669
+            text += 2;
+        } else {
+            *to++ = *text++;
+        }
+    }
+    *to = '\0';
+    return shown;
 }
 
 // Copies one UTF-8 character and returns its length.

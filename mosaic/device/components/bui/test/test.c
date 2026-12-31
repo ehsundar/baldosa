@@ -28,5 +28,11 @@ int main(void)
     bui_format_initials(text, "Ana María de la Ólvega"), IS("AÓ");
     bui_format_initials(text, ""), IS("");
     bui_format_initials(text, "Ana "), IS("A");
+#define SHOWN(from, expected) do { char *shown = bui_format_rtl(from); assert(strcmp(shown, expected) == 0); free(shown); } while (0)
+    SHOWN("Ana’s “list” – 14…", "Ana’s “list” – 14…");
+    SHOWN("ساعت ۱۴، ٢٥", "ساعت 14، 25");
+    SHOWN("می\u200Cدادیم", "می\u061Cدادیم");
+    SHOWN("«بله» — خب…", "\"بله\" - خب...");
+    SHOWN("", "");
     puts("all tests passed");
 }
