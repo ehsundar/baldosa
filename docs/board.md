@@ -4,11 +4,11 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-52**
+**Next number: B-53**
 
 ## Doing
 
-_Nothing._
+- **B-52** · mosaic, bui, a new app · the device listens at the desk and shows what is said as live text; the server keeps the text, never the sound (design waits for the owner's go)
 
 ## Waiting on the owner
 
