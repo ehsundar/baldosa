@@ -27,13 +27,14 @@ pub struct Taken<'p> {
     pub sound: Option<&'p [u8]>,
 }
 
-/// Writes down a piece and the words that are final now. The same piece again changes nothing.
+/// Writes down a piece and the words that are final now. The same piece again changes nothing. False if its sound was
+/// wanted and there is no room for it.
 pub async fn take_down(
     state: &AppState,
     user: Uuid,
     piece: &Taken<'_>,
     said: &[Said],
-) -> Result<(), bus::Error> {
+) -> Result<bool, bus::Error> {
     let mut tx = state.db.begin().await?;
     let open = sqlx::query!(
         "SELECT id, last_seq FROM sessions
@@ -49,11 +50,12 @@ pub async fn take_down(
     };
     let new = piece.seq > last_seq;
     let wanted = piece.sound.filter(|_| new);
-    // Between two pieces that follow each other nothing is missing
-    let mut missing = wanted.is_some() && last_seq > 0 && piece.seq > last_seq + 1;
-    if let Some(sound) = wanted {
-        missing |= !keep_sound(state, &mut tx, user, session, piece, sound).await?;
-    }
+    // Pieces count from 1, so one that never came leaves a gap, also before the first that did
+    let gap = wanted.is_some() && piece.seq > last_seq + 1;
+    let kept = match wanted {
+        Some(sound) => keep_sound(state, &mut tx, user, session, piece, sound).await?,
+        None => true,
+    };
     sqlx::query!(
         "UPDATE sessions SET last_piece_at = now(), last_seq = greatest(last_seq, $2),
                 heard_until = greatest(heard_until, $3), with_sound = with_sound OR $4, sound_missing = sound_missing OR $5
@@ -62,7 +64,7 @@ pub async fn take_down(
         piece.seq,
         piece.until,
         piece.sound.is_some(),
-        missing
+        gap || !kept
     )
     .execute(&mut *tx)
     .await?;
@@ -82,7 +84,7 @@ pub async fn take_down(
         .await?;
     }
     tx.commit().await?;
-    Ok(())
+    Ok(kept)
 }
 
 /// Starts a session, and ends the person's others: only one device of theirs is listened to at a time.

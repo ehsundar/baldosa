@@ -195,7 +195,8 @@ static void send_job(void *unused)
     follow_owner();
     if (answer.status == 200 && strcmp(asked_by, owner) == 0) {
         take_words(json);
-        set_problem("");
+        bool no_room = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(json, "no_room"));
+        set_problem(no_room ? "The server has no room for the sound. The words are still written down." : "");
     } else if (any && answer.status != 200 && answer.status != 412 && refused != 1) {
         retry_at = LV_MAX(lv_tick_get(), 1);
         const char *message = text_of(cJSON_GetObjectItemCaseSensitive(json, "error"), "message");
@@ -238,7 +239,10 @@ static void end_job(void *unused)
     follow_owner();
     // A server that does not know this, or refuses it, would not change its mind
     bool settled = answer.status >= 200 && answer.status < 500 && answer.status != 401 && answer.status != 429;
-    if (settled && !on && strcmp(asked_by, owner) == 0) { // else somebody has started again, and it goes on
+    lock();
+    bool more = memory && !pieces_all_sent(&pieces); // somebody started and stopped again meanwhile
+    unlock();
+    if (settled && !on && !more && strcmp(asked_by, owner) == 0) { // else it goes on
         let_go();
     }
     box_unlock();
@@ -301,7 +305,7 @@ const char *listen_start(bool record)
         return "Connect to Wi-Fi first.";
     }
     if (memory && record != recording) {
-        return "The last session is still on its way to the server. Try again in a moment.";
+        return "The last session is still on its way to the server. It needs a connection for that.";
     }
     if (memory == NULL) { // else the last one is still being sent, and goes on
         size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);

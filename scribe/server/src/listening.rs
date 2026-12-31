@@ -71,6 +71,8 @@ pub struct Answer {
     lang: String,
     /// The device can forget this piece and those before it.
     kept: u64,
+    /// The sound of this piece was wanted, but cannot be kept.
+    no_room: bool,
 }
 
 /// One device in one session.
@@ -273,7 +275,7 @@ async fn take(
     };
     let at = about.at.saturating_add(live.ahead);
     let taken = taken(session, day, about, at, &sound);
-    sessions::take_down(state, user, &taken, &live.unsaved).await?;
+    let room = sessions::take_down(state, user, &taken, &live.unsaved).await?;
     live.unsaved.clear();
     let Some((_, heard)) = &live.last else {
         return Err(ApiError::StartAgain);
@@ -291,6 +293,7 @@ async fn take(
         open: heard.open.clone(),
         lang: heard.lang.clone(),
         kept: heard.kept,
+        no_room: !room,
     }))
 }
 

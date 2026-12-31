@@ -40,4 +40,7 @@ sound is kept as well, with text only as the default; and an event when a meetin
 - Watch out: a backup that runs during a recorded session has up to 10 minutes of it.
 - Watch out: 5 GB is half of the free 10 GB of R2, which everything shares.
 - Watch out: a session of which the end never arrives is over 30 minutes late, and so is what follows from it.
+- Watch out: whoever stops and starts again in the same mode before the device has sent everything goes on in the same session.
+- Watch out: going back to the release before this one means running without scribe
+  ([deploy runbook](../../platform/docs/runbooks/deploy.md#rollback)).
 - Follow-up: the email. Perhaps sound that is deleted by itself after some time.

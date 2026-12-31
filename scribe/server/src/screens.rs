@@ -229,7 +229,7 @@ async fn about(ctx: &Ctx, s: &repo::Session) -> Result<Vec<Component>, ApiError>
         players.push(
             banner(
                 Tone::Warning,
-                "Some of the sound is missing: the connection was away for too long, or there was no more room.",
+                "Some of the sound is missing: the connection was away for too long, or the server had no room for it.",
             )
             .into(),
         );
