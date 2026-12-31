@@ -11,6 +11,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "listen.h"
 #include "loader.h"
 #include "notify.h"
 #include "packages.h"
@@ -531,6 +532,13 @@ static const char *remove_app(app_t *app, const cJSON *params)
     return NULL;
 }
 
+static const char *start_listening(app_t *app, const cJSON *params) { return listen_start(); }
+static const char *stop_listening(app_t *app, const cJSON *params) { listen_stop(); return NULL; }
+static const char *toggle_listening(app_t *app, const cJSON *params)
+{
+    return listen_is_on() ? stop_listening(app, params) : listen_start();
+}
+
 static const char *sync_apps(app_t *app, const cJSON *params) { sync_start(true); return NULL; }
 static const char *refresh_account(app_t *app, const cJSON *params) { account_refresh(); return NULL; }
 static const char *enter_code(app_t *app, const cJSON *params) { account_enter_code(); return NULL; }
@@ -552,6 +560,9 @@ const char *system_call(app_t *app, const char *id, const cJSON *params)
         {"system.timer.start", "timer", start_timer},
         {"system.timer.toggle", "timer", toggle_timer},
         {"system.timer.stop", "timer", stop_timer},
+        {"system.listen.start", "listen", start_listening},
+        {"system.listen.stop", "listen", stop_listening},
+        {"system.listen.toggle", "listen", toggle_listening},
         {"system.data.set", "storage", set_data},
         {"system.data.add", "storage", add_data},
         {"system.data.toggle", "storage", toggle_data},
@@ -758,6 +769,9 @@ cJSON *system_get_data(const app_t *app, const cJSON *route)
     if (may(app, "microphone")) {
         add_microphone(data, app);
     }
+    if (may(app, "listen")) {
+        cJSON_AddItemToObject(data, "listen", listen_describe());
+    }
     cJSON *about = cJSON_AddObjectToObject(data, "app");
     add_text(about, "id", app->id);
     add_text(about, "name", app->name);
@@ -883,6 +897,20 @@ void system_refresh(const app_t *app, const char *key)
     } else if (strcmp(key, "wifi") == 0 && may(app, "wifi")) {
         wifi_scan();
     }
+}
+
+const cJSON *system_live(const app_t *app, const char *path)
+{
+    static cJSON *loudness;
+    if (strncmp(path, "listen.", 7) == 0) {
+        return may(app, "listen") ? listen_live(path + 7) : NULL;
+    }
+    if (strcmp(path, "microphone.level") == 0 && may(app, "microphone")) {
+        loudness = loudness ? loudness : cJSON_CreateNumber(0);
+        cJSON_SetNumberValue(loudness, box_microphone_level());
+        return loudness;
+    }
+    return NULL;
 }
 
 void system_init(void)

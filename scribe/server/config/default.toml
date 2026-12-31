@@ -64,6 +64,8 @@ answer_secs = 12
 [limits.screens]
 # Days on the first screen and on each older one.
 days = 14
+# Conversations on one of them. Days are never cut, unless a single one has more.
+conversations = 300
 # Lines of a conversation on one screen.
 lines = 200
 # Lines a search shows.

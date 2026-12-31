@@ -27,6 +27,7 @@ which are BUI screens as well. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-
 | 4. Apps as packages of BUI screens; the store, installs and updates (ADR-0050) | Live since 2026-12-24 |
 | 4b. Apps in C in the store, versions published by an admin, installs from the website ([ADR-0060](../../docs/adr/0060-mosaic-app-versions-published-by-an-admin.md)) | Live since 2026-12-24 |
 | 5. Tasks as an app ([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)) | Live since 2026-12-24, in C |
+| 5c. Scribe ([ADR-0073](../../docs/adr/0073-scribe-keeps-text-never-sound.md)): listening, live text in English and Persian | Built, not tried on a board, not released |
 | 5b. The wall of tiles as an app, and pictures for apps in C ([ADR-0061](../../docs/adr/0061-modules-read-the-public-bucket.md)) | Built, not released |
 | 6. Pictures in BUI besides icons; text fields in BUI screens | Not started. The [keyboard](wifi.md#the-keyboard) exists |
 | 6b. Notifications ([ADR-0053](../../docs/adr/0053-notifications-on-the-device.md)), buttons and named actions ([ADR-0054](../../docs/adr/0054-named-actions-and-buttons-in-packages.md)) | Live since 2026-12-24 |
@@ -47,7 +48,8 @@ How BUI looks here, where it differs from the web:
 - Text fields show their value and submit it unchanged. Icons of apps are drawn; other pictures show their description.
 - What a package may rely on beyond that is in [Apps §2](apps.md#2-screens). A `toast` is not shown yet.
 - Dates are shown in UTC, and relative dates as a date, until the device knows its time zone.
-- `progress` (BUI 1.4) is drawn, although the device asks servers for BUI 1.0 only: packages may use it.
+- `progress` (BUI 1.4), `meter` and `transcript` (BUI 1.9) are drawn, although the device asks servers for BUI 1.0 only: packages may use them, the last two with
+  [live values](apps.md#3-placeholders). A transcript shows its times once a minute, in the time of the place.
 - Unknown components show their `fallback`, or "Update the device to see this".
 
 Show any document over USB, from `mosaic/device/`:

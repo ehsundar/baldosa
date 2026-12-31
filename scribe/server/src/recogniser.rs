@@ -154,6 +154,20 @@ fn ms(samples: usize) -> i64 {
     i64::try_from(samples * 1_000 / HEARD_RATE).unwrap_or(i64::MAX)
 }
 
+/// `seconds` into a session that began at `origin`.
+#[allow(clippy::cast_possible_truncation)] // one session is hours at most
+fn moment(origin: i64, seconds: f32) -> i64 {
+    origin + (f64::from(seconds) * 1_000.0) as i64
+}
+
+/// Without the words that were written down before the device had to start again.
+fn unwritten(words: &[Word], origin: i64, said_until: i64) -> Vec<&Word> {
+    words
+        .iter()
+        .filter(|w| moment(origin, w.end) > said_until)
+        .collect()
+}
+
 fn join<'w>(words: impl IntoIterator<Item = &'w Word>) -> String {
     let mut text = String::new();
     for w in words {
@@ -287,12 +301,8 @@ impl<'m> Ear<'m> {
     }
 
     fn write_down(&self, stretch: &mut Stretch<'m>, words: &[Word], said: &mut Vec<Said>) {
-        #[allow(clippy::cast_possible_truncation)] // seconds of one session
-        let at = |seconds: f32| stretch.origin + (f64::from(seconds) * 1_000.0) as i64;
-        let new: Vec<&Word> = words
-            .iter()
-            .filter(|w| at(w.end) > self.said_until)
-            .collect();
+        let at = |seconds: f32| moment(stretch.origin, seconds);
+        let new = unwritten(words, stretch.origin, self.said_until);
         if let (Some(first), Some(last)) = (new.first(), new.last()) {
             let text = join(new.iter().copied());
             if !text.is_empty() {
@@ -371,6 +381,22 @@ impl<'m> Ear<'m> {
 mod tests {
     use super::*;
     use crate::config::Config;
+
+    #[test]
+    fn words_that_are_written_down_are_left_out() {
+        let word = |text: &str, start: f32| Word {
+            text: text.into(),
+            start,
+            end: start + 0.3,
+            join: false,
+        };
+        let words = [word("Good", 0.0), word("morning.", 0.4), word("Shall", 1.2)];
+        let left = |until| join(unwritten(&words, 1_000, until));
+        assert_eq!(left(i64::MIN), "Good morning. Shall");
+        // Until the end of "morning."
+        assert_eq!(left(1_700), "Shall");
+        assert_eq!(left(9_000), "");
+    }
 
     fn wav(name: &str) -> Vec<u8> {
         let dir = std::env::var("SCRIBE_SOUNDS").unwrap();

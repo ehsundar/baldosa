@@ -22,7 +22,8 @@ use time::OffsetDateTime;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-/// Hears "one." as a sentence and "one" as words that may still change. "crash" ends it, as a panic would.
+/// Hears "one." as a sentence and "one" as words that may still change. "crash" ends it, as a panic would, "slow" takes
+/// too long, and "until" answers up to when it was told that everything is written down.
 struct Reader;
 
 impl Engine for Reader {
@@ -36,8 +37,15 @@ impl Engine for Reader {
             if text == "crash" {
                 return Err(EngineError("crashed".into()));
             }
+            if text == "slow" {
+                std::thread::sleep(std::time::Duration::from_millis(1_500));
+            }
+            let text = match job.piece.fresh {
+                Some(until) if text == "until" => (until.max(0)).to_string(),
+                _ => text,
+            };
             let sentence = text.ends_with('.');
-            let from = job.piece.at.max(job.piece.fresh.unwrap_or(i64::MIN));
+            let from = job.piece.at;
             let _ = job.answer.send(Heard {
                 said: sentence
                     .then(|| Said {
@@ -73,7 +81,9 @@ const WEB: &str = "scribe.view,scribe.search,scribe.conversation.*,scribe.day.*"
 
 impl World {
     fn new(db: PgPool) -> Self {
-        let config = Config::defaults().unwrap();
+        let mut config = Config::defaults().unwrap();
+        config.limits.listening.answer_secs = 1;
+        config.limits.screens.conversations = 3;
         Self {
             api: router(AppState::with_engine(config, db.clone(), Arc::new(Reader))),
             db,
@@ -193,6 +203,87 @@ async fn after_a_crash_the_device_starts_again(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
+async fn what_is_sent_again_is_not_written_again(db: PgPool) {
+    let w = World::new(db.clone());
+    let s = Uuid::now_v7();
+    w.hear(s, 1, "&fresh=true", "One.").await;
+    // A deploy: another process knows nothing, and the device sends what it still has, from its first piece
+    let mut next = World::new(db);
+    (next.user, next.now) = (w.user, w.now);
+    let (_, r) = next.hear(s, 1, "&fresh=true", "until").await;
+    assert_eq!(r["open"], (w.now + 1_000 + 900).to_string());
+    // Long after, nothing is in the way
+    let (_, r) = next.hear(s, 700, "&fresh=true", "until").await;
+    assert_eq!(r["open"], "0");
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_piece_that_always_fails_is_not_asked_for_at_once(db: PgPool) {
+    let w = World::new(db);
+    let s = Uuid::now_v7();
+    let (status, r) = w.hear(s, 1, "&fresh=true", "crash").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{r}");
+    // The device leaves it out in the end
+    assert_eq!(w.hear(s, 2, "&fresh=true", "Two.").await.0, StatusCode::OK);
+    // Too slow: refused, and the thread is given up
+    let (status, r) = w.hear(s, 3, "", "slow").await;
+    assert_eq!(
+        (status, &r["error"]["code"]),
+        (StatusCode::SERVICE_UNAVAILABLE, &json!("cannot_listen"))
+    );
+    assert_eq!(
+        w.hear(s, 3, "", "Three.").await.0,
+        StatusCode::PRECONDITION_FAILED
+    );
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert_eq!(
+        w.hear(s, 3, "&fresh=true", "Three.").await.0,
+        StatusCode::OK
+    );
+    assert_eq!(w.lines().await, ["Two.", "Three."]);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_device_without_the_time_keeps_its_own_order(db: PgPool) {
+    let mut w = World::new(db);
+    let real = std::mem::replace(&mut w.now, 5_000_000);
+    let s = Uuid::now_v7();
+    w.hear(s, 1, "&fresh=true", "One.").await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    w.hear(s, 4, "&fresh=true", "Two.").await;
+    let at: Vec<OffsetDateTime> = sqlx::query_scalar!("SELECT started_at FROM lines ORDER BY id")
+        .fetch_all(&w.db)
+        .await
+        .unwrap();
+    // 3 seconds apart as the device says, however long the way was
+    assert_eq!((at[1] - at[0]).whole_milliseconds(), 3_000);
+    assert!((at[0].unix_timestamp() * 1_000 - real).abs() < 60_000);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_page_has_whole_days(db: PgPool) {
+    let w = World::new(db);
+    for (day, hour) in [(1, 9), (1, 12), (2, 9), (2, 12)] {
+        sqlx::query!(
+            "INSERT INTO conversations (user_id, day, started_at, ended_at)
+             SELECT $1, d, t, t FROM (SELECT make_date(2026, 12, $2) AS d,
+                                             make_timestamptz(2026, 12, $2, $3, 0, 0, 'UTC') AS t) x",
+            w.user,
+            day,
+            hour
+        )
+        .execute(&w.db)
+        .await
+        .unwrap();
+    }
+    let page = w.screen("/scribe").await.to_string();
+    assert_eq!(page.matches("/scribe/conversations/").count(), 2);
+    assert!(page.contains("/scribe/before/2026-12-02"), "{page}");
+    let earlier = w.screen("/scribe/before/2026-12-02").await.to_string();
+    assert_eq!(earlier.matches("/scribe/conversations/").count(), 2);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
 async fn one_at_a_time_and_only_with_permission(db: PgPool) {
     let mut w = World::new(db);
     let first = w.user;
@@ -205,6 +296,9 @@ async fn one_at_a_time_and_only_with_permission(db: PgPool) {
         w.hear(Uuid::now_v7(), 1, "&fresh=true", "a").await.0,
         StatusCode::OK
     );
+    // ...and the first one does not take it back
+    let (status, _) = w.hear(Uuid::now_v7(), 7, "&fresh=true", "a").await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     w.user = Uuid::now_v7();
     let (status, r) = w.hear(Uuid::now_v7(), 1, "&fresh=true", "a").await;
     assert_eq!(

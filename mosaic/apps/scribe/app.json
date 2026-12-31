@@ -1,0 +1,79 @@
+{
+  "id": "scribe",
+  "name": "Scribe",
+  "summary": "Writes down what is said around the device, in English and Persian. The sound is never kept.",
+  "version": 1,
+  "api": 6,
+  "permissions": [
+    "listen"
+  ],
+  "requires": "account",
+  "screens": {
+    "/": {
+      "title": "Scribe",
+      "keys": {
+        "plus": {
+          "click": {
+            "type": "call",
+            "action_id": "system.listen.toggle"
+          }
+        }
+      },
+      "body": [
+        {
+          "$if": "listen.problem",
+          "type": "banner",
+          "tone": "warning",
+          "text": "{{listen.problem}}"
+        },
+        {
+          "$unless": "listen.on",
+          "type": "text",
+          "style": "caption",
+          "tone": "secondary",
+          "text": "Tell the people around you before you start. A red dot shows on every screen while it listens."
+        },
+        {
+          "type": "transcript",
+          "label": "What was said",
+          "lines": {
+            "$live": "listen.lines"
+          },
+          "open": {
+            "$live": "listen.open"
+          },
+          "empty": "What is said appears here."
+        },
+        {
+          "$if": "listen.on",
+          "type": "meter",
+          "label": "How loud it is",
+          "value": {
+            "$live": "listen.level"
+          },
+          "tone": "danger"
+        },
+        {
+          "$unless": "listen.on",
+          "type": "button",
+          "style": "primary",
+          "label": "Start listening",
+          "action": {
+            "type": "call",
+            "action_id": "system.listen.start"
+          }
+        },
+        {
+          "$if": "listen.on",
+          "type": "button",
+          "style": "destructive",
+          "label": "Stop",
+          "action": {
+            "type": "call",
+            "action_id": "system.listen.stop"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include "account.h"
 #include "apps.h"
 #include "box_system.h"
@@ -19,6 +20,7 @@
 #include "wifi.h"
 
 #define TICK_MS    250
+#define LIVE_MS    50 // for $live
 #define ROUTE_SIZE 128
 #define MAX_PAGES  9 // the UI kit has room for 12, with the launcher and the system's own pages
 #define ICONS_MAX  24 // pictures loaded for one screen
@@ -291,6 +293,8 @@ static lv_obj_t *draw_picture(lv_obj_t *parent, const char *url, int size, void 
     const uint16_t *icon = packages_icon(id);
     return icon ? tile_create(parent, size, icon) : NULL;
 }
+
+static const cJSON *look_up_live(const char *path, void *page) { return system_live(((page_t *)page)->app, path); }
 
 static void show(page_t *page, cJSON *document)
 {
@@ -836,7 +840,7 @@ static void open_page(app_t *app, const char *route)
     page->content = pages ? ui_page_push(app->name) : ui_page_root(app->name);
     page->next = pages;
     pages = page;
-    page->view = bui_view_create(page->content, &(bui_host_t){on_action, draw_picture, page});
+    page->view = bui_view_create(page->content, &(bui_host_t){on_action, draw_picture, page, look_up_live});
     lv_obj_add_event_cb(page->content, on_deleted, LV_EVENT_DELETE, page);
     if (is_ready(app)) {
         begin(page);
@@ -913,11 +917,25 @@ static void show_connection(void)
     lv_obj_set_hidden(cloud, !net_is_cut_off() || !wifi_is_set_up());
 }
 
+static void on_live(lv_timer_t *timer)
+{
+    for (page_t *page = pages; page && box_screen_is_on(); page = page->next) {
+        if (page->visible && !page->held) {
+            bui_view_follow(page->view);
+        }
+    }
+}
+
 static void on_tick(lv_timer_t *timer)
 {
     static int ticks;
     bool second = ++ticks % (1000 / TICK_MS) == 0;
     if (second) {
+        if (box_clock_utc()) {
+            struct timeval here; // set to the time of the place
+            gettimeofday(&here, NULL);
+            bui_set_utc_offset((here.tv_sec - box_clock_utc() + (here.tv_sec > box_clock_utc() ? 30 : -30)) / 60 * 60);
+        }
         show_connection();
     }
     page_t *front = NULL;
@@ -987,5 +1005,6 @@ void runtime_start(void)
     boot(launcher);
     open_page(launcher, "/");
     lv_timer_create(on_tick, TICK_MS, NULL);
+    lv_timer_create(on_live, LIVE_MS, NULL);
     box_keys_set(on_press);
 }

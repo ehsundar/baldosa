@@ -1,4 +1,4 @@
-//! Placeholders in packages (mosaic/docs/apps.md §3): `{{path}}`, `$value`, `$each`, `$if`, `$unless`. The device fills
+//! Placeholders in packages (mosaic/docs/apps.md §3): `{{path}}`, `$value`, `$live`, `$each`, `$if`, `$unless`. The device fills
 //! them in before it draws a screen; the server does the same with sample values to check a package. Both
 //! sides pass `mosaic/contracts/template.json`. Values are looked up, never computed.
 
@@ -117,6 +117,15 @@ impl<'a> Scope<'a> {
             Value::Null => None,
             Value::String(s) => Some(Value::String(self.text(s))),
             Value::Array(entries) => Some(Value::Array(self.expand_list(entries))),
+            // Looked up by the device while it draws. A check sees the sample instead, like any value.
+            Value::Object(o) if o.contains_key("$live") && self.everything => {
+                self.refer(o, "$live").cloned()
+            }
+            Value::Object(o) if o.contains_key("$live") => {
+                let path = self.text(o.get("$live")?.as_str()?);
+                self.kept(o)
+                    .then(|| Value::Object(Map::from_iter([("$live".to_owned(), path.into())])))
+            }
             Value::Object(o) if o.contains_key("$value") => self
                 .refer(o, "$value")
                 .filter(|v| !v.is_null() && self.kept(o))

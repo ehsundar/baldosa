@@ -18,10 +18,14 @@ typedef void (*bui_action_cb_t)(const cJSON *action, const cJSON *values, void *
 // Draw a picture, at most `size` pixels wide and high. Returns NULL if there is none for this URL.
 typedef lv_obj_t *(*bui_picture_cb_t)(lv_obj_t *parent, const char *url, int size, void *user_data);
 
+// The value of `{"$live": path}` now, or NULL. Only valid until the lock is given back.
+typedef const cJSON *(*bui_live_cb_t)(const char *path, void *user_data);
+
 typedef struct {
     bui_action_cb_t on_action;
     bui_picture_cb_t picture; // may be NULL
     void *user_data;
+    bui_live_cb_t live;       // may be NULL
 } bui_host_t;
 
 typedef struct bui_view bui_view_t;
@@ -32,6 +36,12 @@ bui_view_t *bui_view_create(lv_obj_t *content, const bui_host_t *host);
 // Draw a document instead of the one before, which is deleted. Takes the new one over, also when it is
 // not a screen, and then returns false. Never call it from an event of something on the page.
 bool bui_view_show(bui_view_t *view, cJSON *document);
+
+// Draw what `$live` values have changed, and nothing else. Often: 20 times a second makes a sound look alive.
+void bui_view_follow(bui_view_t *view);
+
+// How far the clock here is ahead of UTC, in seconds. For times of day.
+void bui_set_utc_offset(int seconds);
 
 // Has the user changed a form that waits for its button? Drawing again would undo that.
 bool bui_view_is_edited(const bui_view_t *view);

@@ -107,6 +107,7 @@ pub struct ListeningLimits {
 #[serde(deny_unknown_fields)]
 pub struct ScreenLimits {
     pub days: i64,
+    pub conversations: i64,
     pub lines: i64,
     pub results: i64,
     pub search_chars: usize,
@@ -150,7 +151,7 @@ impl Config {
             return invalid("limits.listening.piece_bytes must have room for a second of sound");
         }
         let s = config.limits.screens;
-        if s.days < 1 || s.lines < 1 || s.results < 1 {
+        if s.days < 1 || s.conversations < 1 || s.lines < 1 || s.results < 1 {
             return invalid("every number in [limits.screens] must be positive");
         }
         Ok(config)

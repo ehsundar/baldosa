@@ -90,7 +90,7 @@ async fn days(ctx: &Ctx, before: Option<Date>) -> Result<Screen, ApiError> {
     let (db, user) = (&ctx.state.db, ctx.viewer.user_id);
     let limits = ctx.state.config.limits.screens;
     let preview = i32::try_from(limits.preview_chars).unwrap_or(i32::MAX);
-    let all = repo::days(db, user, before, limits.days, preview).await?;
+    let all = repo::days(db, user, before, limits.days, limits.conversations, preview).await?;
     let mut body = Vec::new();
     if before.is_none() && !all.is_empty() {
         body.push(search_form(ctx, ""));

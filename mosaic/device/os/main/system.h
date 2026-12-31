@@ -5,11 +5,14 @@
 #include "cJSON.h"
 #include "runtime.h"
 
-#define SYSTEM_API         5 // `api` in system.json
+#define SYSTEM_API         6 // `api` in system.json
 #define SYSTEM_DATA_FOLDER "/files/data"
 
 // Everything this app may see. `route` has the parameters of its route and is copied; it may be NULL.
 cJSON *system_get_data(const app_t *app, const cJSON *route);
+
+// The value of a `$live` path now, or NULL. It belongs to the system and is only valid until the lock is given back.
+const cJSON *system_live(const app_t *app, const char *path);
 
 // Carry out an action. Returns NULL, or why the app may not or cannot do that.
 const char *system_call(app_t *app, const char *id, const cJSON *params);

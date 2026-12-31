@@ -64,7 +64,7 @@ The header of `ui_page_push()` is blurred as well, once the page is scrolled. It
 
 Text is [Inter](https://rsms.me/inter/), the closest freely licensed match to Apple's San Francisco, which may not be used on other platforms. Digits in the number fonts all have the same width, so clocks do not jitter. Icons are from [Phosphor](https://phosphoricons.com).
 
-To change sizes, characters or icons, edit and run [`generate.sh`](../device/components/ui/fonts/generate.sh). The fonts cover Western European languages only.
+To change sizes, characters or icons, edit and run [`generate.sh`](../device/components/ui/fonts/generate.sh). The fonts cover Western European languages. Body text also has Persian ([Vazirmatn](https://github.com/rastikerdar/vazirmatn)): `ui_font_body` falls back to `ui_font_persian`, and LVGL joins the letters and runs each text in the direction of its first letter. The other sizes show Persian as empty boxes.
 
 ## Gotchas
 

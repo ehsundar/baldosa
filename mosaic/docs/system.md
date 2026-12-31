@@ -9,7 +9,7 @@ What every app on this board needs besides its UI. The functions for apps are in
 | Files | `box_file_*` | In the device (`/files/home/<app>`) and on the SD card (`mosaic/<app>`), see [modules](modules.md#files) |
 | Events | `box_event_set()` | One handler for the app in front, see [modules](modules.md#events-and-sensors) |
 | Motion | `box_motion_*` | Read 50 times a second. `motion.c` finds turns and shakes, tested by `./dev test box`. The panel turns the picture itself, so that costs no time |
-| Microphone | `box_microphone_*` | Only how loud it is, and only while an app listens |
+| Microphone | `box_microphone_*` | Only how loud it is, and only while an app listens. The system itself can hear more: [listening](#listening) |
 | Clock | `box_clock_*` | Local time from the RTC chip. Lost without power, so check `box_clock_is_set()` |
 | Screen | `box_screen_*` | Dims after 30 s and switches off after 2 min. The touch that wakes it presses nothing |
 | Buttons | `box_key_set()`, `box_keys_set()` | Modules get click and long press of `+`; the rest is the system's. A press while the screen is off only switches it on |
@@ -31,6 +31,21 @@ void app_main(void)
 ```
 
 See [modules.md](modules.md) for everything around it. Apps made of BUI screens reach some of this through `system.*` actions: [apps.md](apps.md#4-what-the-system-offers).
+
+
+## Listening
+
+[`listen.c`](../device/os/main/listen.c) is a service of the system, for apps with the permission `listen` ([Apps §4](apps.md#4-what-the-system-offers)).
+
+- **Hearing:** `box_microphone_hear()` gives it every 50 ms as µ-law, also while no app uses the microphone.
+- **Silence stays here:** [`pieces.c`](../device/os/main/pieces.c) knows how quiet the room is, starts half a second before anything 8 dB louder, and ends after 2 seconds of silence.
+- **Pieces of a second** go to Scribe one after the other, as jobs of `net.c`. They stay in PSRAM until the server has written down their words: up to two minutes, fewer if memory is short.
+  After that the oldest are lost.
+- **Another owner, or none,** ends it, and everything of the last one goes: the words on the screen and the sound that waits.
+- **The screen** goes dim instead of off, so that the red dot is seen, unless somebody switches it off with the button.
+- **An update** does not ask for a restart while it listens.
+
+`./dev send "listen on"`, `"listen off"` and `"listen"` start it, stop it, and say how many pieces wait and how quiet it is.
 
 ## Operating the board from the Mac
 

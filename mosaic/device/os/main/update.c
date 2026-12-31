@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
+#include "listen.h"
 #include "net.h"
 #include "runtime.h"
 #include "sync.h"
@@ -88,7 +89,7 @@ static void remember_failure(void)
 // Not over a dialog, and not while nobody is there
 static void on_ask(lv_timer_t *timer)
 {
-    if (ask && lv_obj_get_child_count(lv_layer_top()) == 0 && box_screen_idle_ms() < 30000 && !system_has_timer()) {
+    if (ask && lv_obj_get_child_count(lv_layer_top()) == 0 && box_screen_idle_ms() < 30000 && !system_has_timer() && !listen_is_on()) {
         ask = false;
         char title[64], message[256];
         snprintf(title, sizeof(title), "Version %s is ready", ready);

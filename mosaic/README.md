@@ -8,6 +8,7 @@ An app is one JSON file of BUI screens, without code. The device gets apps from 
 
 - **Home, Settings and Store**: the system's own, updated like any other app
 - **Timer** and **Counter**: from the store
+- **Scribe**: what is said at the desk as live text, and later on the web; never the sound
 
 What needs code is a [native module](docs/modules.md) in C, installed over USB:
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id, c.day, c.started_at, c.ended_at,\n                  coalesce((SELECT left(l.text, $4) FROM lines l WHERE l.conversation_id = c.id\n                            ORDER BY l.id LIMIT 1), '') AS \"preview!\"\n           FROM conversations c\n           WHERE c.user_id = $1 AND c.day IN\n             (SELECT DISTINCT day FROM conversations\n              WHERE user_id = $1 AND ($2::date IS NULL OR day < $2) ORDER BY day DESC LIMIT $3)\n           ORDER BY c.day DESC, c.started_at",
+  "query": "SELECT c.id, c.day, c.started_at, c.ended_at,\n                  coalesce((SELECT left(l.text, $4) FROM lines l WHERE l.conversation_id = c.id\n                            ORDER BY l.id LIMIT 1), '') AS \"preview!\"\n           FROM conversations c\n           WHERE c.user_id = $1 AND c.day IN\n             (SELECT DISTINCT day FROM conversations\n              WHERE user_id = $1 AND ($2::date IS NULL OR day < $2) ORDER BY day DESC LIMIT $3)\n           ORDER BY c.day DESC, c.started_at LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -59,7 +59,8 @@
         "Uuid",
         "Date",
         "Int8",
-        "Int4"
+        "Int4",
+        "Int8"
       ]
     },
     "nullable": [
@@ -70,5 +71,5 @@
       null
     ]
   },
-  "hash": "82b4c0fc430e12b9095b689dc9138a6dd7c92f310229acf0640cef98b6d22201"
+  "hash": "b360837c3841d3c034f6b2f3342f41abbd8df1e607abc655978142496dec6691"
 }

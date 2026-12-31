@@ -19,6 +19,10 @@ int main(void)
     bui_format_date(text, sizeof(text), "2026-12-04T14:05:00Z", true), IS("4 Dec 2026, 14:05");
     bui_format_date(text, sizeof(text), "soon", true), IS("soon");
     bui_format_date(text, sizeof(text), "2026-13-04T14:05:00Z", true), IS("2026-13-04T14:05:00Z");
+    bui_format_time(text, sizeof(text), "2026-12-31T09:05:00Z", 0), IS("09:05");
+    bui_format_time(text, sizeof(text), "2026-12-31T22:45:00.120Z", 12600), IS("02:15");
+    bui_format_time(text, sizeof(text), "2026-12-31T01:00:00Z", -18000), IS("20:00");
+    bui_format_time(text, sizeof(text), "now", 0), IS("now");
     bui_format_initials(text, "Ana Pérez"), IS("AP");
     bui_format_initials(text, "Émile"), IS("É");
     bui_format_initials(text, "Ana María de la Ólvega"), IS("AÓ");

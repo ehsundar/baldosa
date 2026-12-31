@@ -4,14 +4,16 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-53**
+**Next number: B-55**
 
 ## Doing
 
-- **B-52** · mosaic, bui, a new app · the device listens at the desk and shows what is said as live text; the server keeps the text, never the sound (design waits for the owner's go)
+_Nothing._
 
 ## Waiting on the owner
 
+- **B-52** · scribe, mosaic · Scribe is tried on the board (connect it by USB): hearing across the desk, the meter, Persian text, scrolling, a day of listening
+- **B-53** · scribe · Scribe goes to production, and its speed there is measured ([steps](../scribe/docs/scribe.md#7-switching-it-on-in-production)); B-51 first, the disk is nearly full
 - **B-32** · all · friends who joined before v0.1.23 get 30 coins by hand (admin site, Accounts)
 - **B-38** · tiles · once on the live site, in the installed app: sign-in with Google, a picture, pay, wall (the same way works locally in the installed app with the development sign-in, 2026-12-29)
 - **B-48** · all · the words of the rules and privacy page are read (CMS, Pages, `help/rules`): what we keep, 30 days, backups for a year; and Help
@@ -41,6 +43,7 @@ again, and nothing secret goes here, because the repository is public.
 
 ## Later
 
+- **B-54** · scribe · cleaner sound before the recognition, if the desk is noisy; who spoke; names it should know
 - **B-35** · store, tiles · after the demo: passes and prices are shown again (`store/catalogue.json`, `store.offer_passes`)
 - **B-36** · cms · someone without a name shows as "A member" under their ad; Baldosa shows the email's first part
 - **B-37** · tiles · the test `concurrent_publishers_never_rewrite_or_regress` failed once under load, and passed every time since

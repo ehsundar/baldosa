@@ -2,6 +2,7 @@
 // fields are ignored, unknown values fall back to the default, unknown components to their `fallback`.
 #include "bui.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "bui_format.h"
@@ -23,6 +24,12 @@ static const char *TAG = "bui";
 #define TRAILING   220 // widest text at the end of a row
 
 #define RING       264 // leaves room for a button below it
+#define LIVE       4   // components of one page that follow values
+#define METER      21  // columns, like the web
+#define METER_HIGH 120
+#define METER_LOW  8
+#define READ_EVERY 4   // words change less often than a sound
+#define AT_END     80  // so close to the end counts as being there
 #define INPUTS     32  // that buttons can reach on one page
 
 typedef struct binding binding_t;
@@ -32,6 +39,13 @@ typedef struct {
     lv_obj_t *group; // the card it is on
 } input_t;
 
+// A component with `$live` in it
+typedef struct {
+    const cJSON *node;
+    lv_obj_t *object;
+    char *shown; // transcript: its lines as text
+} live_t;
+
 typedef struct bui_view {
     cJSON *document;
     cJSON *forms; // {form id: {input name: value}}
@@ -40,6 +54,10 @@ typedef struct bui_view {
     bool edited;
     input_t inputs[INPUTS];
     int input_count;
+    live_t live[LIVE];
+    int live_count;
+    unsigned beats; // of bui_view_follow()
+    bool behind;    // the end is further down, and the page is still on its way
     char selected[48]; // name of an input, or empty
 } page_t;
 
@@ -99,6 +117,21 @@ static bool is_any(const char *text, const char *const *list)
         }
     }
     return false;
+}
+
+static int utc_offset;
+
+void bui_set_utc_offset(int seconds) { utc_offset = seconds; }
+
+static bool is_live(const cJSON *node, const char *key) { return cJSON_HasObjectItem(get(node, key), "$live"); }
+
+// The value of a prop, also of one that is `$live`
+static const cJSON *value_of(const page_t *page, const cJSON *node, const char *key)
+{
+    if (!is_live(node, key)) {
+        return get(node, key);
+    }
+    return page->host.live ? page->host.live(text_of(get(node, key), "$live"), page->host.user_data) : NULL;
 }
 
 // ---- Tokens ----
@@ -727,6 +760,101 @@ static void draw_progress(lv_obj_t *parent, const cJSON *node)
     }
 }
 
+static void follow(place_t place, const cJSON *node, lv_obj_t *object)
+{
+    page_t *page = place.page;
+    if (page->live_count < LIVE) {
+        page->live[page->live_count++] = (live_t){.node = node, .object = object};
+    } else {
+        ESP_LOGW(TAG, "too many live components");
+    }
+}
+
+// Highest in the middle, every second column a little lower, like the web's
+static void set_meter(const page_t *page, const cJSON *node, lv_obj_t *meter)
+{
+    const cJSON *value = value_of(page, node, "value");
+    double max = number_of(node, "max", 100);
+    float part = max > 0 && cJSON_IsNumber(value) ? LV_CLAMP(0, value->valuedouble / max, 1) : 0;
+    for (int i = 0; i < METER; i++) {
+        float from_middle = LV_ABS(i - METER / 2) / (METER / 2 + 1.0f);
+        float high = cosf(from_middle * 1.5708f) * (i % 2 ? 0.7f : 1) * part * METER_HIGH;
+        lv_obj_set_height(lv_obj_get_child(meter, i), LV_MAX((int)high, METER_LOW));
+    }
+}
+
+static void draw_meter(place_t place, lv_obj_t *parent, const cJSON *node)
+{
+    lv_color_t color = is(node, "tone", "neutral") ? UI_TEXT_2 : tone_of(node, UI_BLUE);
+    lv_obj_t *meter = ui_box(parent);
+    lv_obj_set_size(meter, lv_pct(100), METER_HIGH);
+    lv_obj_set_flex_flow(meter, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(meter, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    for (int i = 0; i < METER; i++) {
+        lv_obj_t *column = ui_box(meter);
+        lv_obj_set_width(column, METER_LOW);
+        lv_obj_set_style_radius(column, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(column, color, 0);
+        lv_obj_set_style_bg_opa(column, LV_OPA_COVER, 0);
+    }
+    set_meter(place.page, node, meter);
+    if (is_live(node, "value")) {
+        follow(place, node, meter);
+    }
+}
+
+// A line in the direction of its own script. The last child of a transcript is always the open words
+static void fill_transcript(const page_t *page, const cJSON *node, lv_obj_t *box)
+{
+    lv_obj_clean(box);
+    const cJSON *line;
+    char last[8] = "";
+    cJSON_ArrayForEach(line, value_of(page, node, "lines")) {
+        char at[8] = "";
+        if (text_of(line, "at")[0]) {
+            bui_format_time(at, sizeof(at), text_of(line, "at"), utc_offset);
+        }
+        if (at[0] && strcmp(at, last) != 0) { // once for each minute: there is little room beside the words
+            paragraph(box, &ui_font_caption, UI_TEXT_2, at, false);
+            strcpy(last, at);
+        }
+        paragraph(box, &ui_font_body, UI_TEXT, text_of(line, "text"), false);
+    }
+    paragraph(box, &ui_font_body, UI_TEXT_2, "", false);
+}
+
+static void set_open_words(const page_t *page, const cJSON *node, lv_obj_t *box)
+{
+    lv_obj_t *label = lv_obj_get_child(box, -1);
+    const char *open = cJSON_GetStringValue(value_of(page, node, "open"));
+    const char *text = open && open[0] ? open : lv_obj_get_child_count(box) == 1 ? text_of(node, "empty") : "";
+    if (strcmp(lv_label_get_text(label), text) != 0) {
+        lv_label_set_text(label, text);
+    }
+}
+
+static void draw_transcript(place_t place, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *box = column(parent, UI_GAP_S);
+    fill_transcript(place.page, node, box);
+    set_open_words(place.page, node, box);
+    if (is_live(node, "lines") || is_live(node, "open")) {
+        follow(place, node, box);
+        live_t *live = &place.page->live[place.page->live_count - 1];
+        if (live->object == box) {
+            live->shown = cJSON_PrintUnformatted(value_of(place.page, node, "lines"));
+        }
+    }
+}
+
+static void forget_live(page_t *page)
+{
+    for (int i = 0; i < page->live_count; i++) {
+        cJSON_free(page->live[i].shown);
+    }
+    page->live_count = 0;
+}
+
 // The button of a banner or an empty state has no `type`
 static void draw_optional_button(place_t place, lv_obj_t *parent, const cJSON *node)
 {
@@ -909,6 +1037,10 @@ static void draw(place_t place, lv_obj_t *parent, const cJSON *node, bool side_b
         draw_key_value(parent, node);
     } else if (strcmp(type, "progress") == 0) {
         draw_progress(parent, node);
+    } else if (strcmp(type, "meter") == 0) {
+        draw_meter(place, parent, node);
+    } else if (strcmp(type, "transcript") == 0) {
+        draw_transcript(place, parent, node);
     } else if (strcmp(type, "coin_amount") == 0) {
         bui_format_coins(text, sizeof(text), number_of(node, "amount", 0), flag(node, "signed"));
         paragraph(parent, font_of(node), tone_of(node, UI_TEXT), text, side_by_side);
@@ -1033,6 +1165,7 @@ bool bui_view_step(bui_view_t *page, const char *name, int by)
 static void on_deleted(lv_event_t *event)
 {
     page_t *page = lv_event_get_user_data(event);
+    forget_live(page);
     cJSON_Delete(page->document);
     cJSON_Delete(page->forms);
     free(page);
@@ -1061,6 +1194,7 @@ bool bui_view_show(bui_view_t *page, cJSON *document)
     }
     int scrolled = lv_obj_get_scroll_y(page->content);
     lv_obj_clean(page->content); // before the document, which its objects refer to
+    forget_live(page);
     cJSON_Delete(page->document);
     cJSON_Delete(page->forms);
     page->document = document;
@@ -1082,6 +1216,40 @@ bool bui_view_show(bui_view_t *page, cJSON *document)
     return true;
 }
 
+// Whoever reads the end goes on reading the end when something is added
+void bui_view_follow(bui_view_t *page)
+{
+    bool at_end = page->live_count && lv_obj_get_scroll_bottom(page->content) < AT_END, longer = false;
+    bool read = ++page->beats % READ_EVERY == 0;
+    for (int i = 0; i < page->live_count; i++) {
+        live_t *live = &page->live[i];
+        if (is(live->node, "type", "meter")) {
+            set_meter(page, live->node, live->object);
+            continue;
+        }
+        if (!read) {
+            continue;
+        }
+        int height = lv_obj_get_height(live->object);
+        char *lines = cJSON_PrintUnformatted(value_of(page, live->node, "lines"));
+        if (lines && (live->shown == NULL || strcmp(lines, live->shown) != 0)) {
+            fill_transcript(page, live->node, live->object);
+            cJSON_free(live->shown);
+            live->shown = lines;
+            lines = NULL;
+        }
+        cJSON_free(lines);
+        set_open_words(page, live->node, live->object);
+        lv_obj_update_layout(live->object);
+        longer |= lv_obj_get_height(live->object) != height;
+    }
+    page->behind |= at_end && longer;
+    if (page->behind && !lv_obj_is_scrolling(page->content)) {
+        page->behind = false;
+        lv_obj_scroll_to_y(page->content, LV_COORD_MAX, LV_ANIM_ON);
+    }
+}
+
 bool bui_view_is_edited(const bui_view_t *page)
 {
     return page->edited;
@@ -1094,5 +1262,5 @@ bool bui_page_push(const char *json, size_t size, bui_action_cb_t on_action, voi
         cJSON_Delete(document);
         return false;
     }
-    return bui_view_show(bui_view_create(ui_page_push(""), &(bui_host_t){on_action, NULL, user_data}), document);
+    return bui_view_show(bui_view_create(ui_page_push(""), &(bui_host_t){.on_action = on_action, .user_data = user_data}), document);
 }

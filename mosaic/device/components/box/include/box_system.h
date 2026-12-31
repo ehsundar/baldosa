@@ -72,6 +72,20 @@ void box_set_online(bool online);
 void box_clock_edit_time(void);
 void box_clock_edit_date(void);
 
+// ---- Listening ------------------------------------------------------------------------------------
+
+#define BOX_HEAR_RATE  22050 // samples a second
+#define BOX_HEAR_PIECE 1102  // 50 ms
+
+// Hear everything, also after the app that is open has closed. `hear` is called in the microphone's task, without the
+// lock, with each 50 ms as G.711 µ-law and how loud they are in decibels of full scale. NULL to stop: when this
+// returns, it is not called any more.
+typedef void (*box_hear_cb_t)(const uint8_t *sound, float decibels);
+void box_microphone_hear(box_hear_cb_t hear);
+
+// While something listens, the screen goes dim but not off, unless the user switches it off.
+void box_screen_stay_dim(bool on);
+
 // ---- Wi-Fi --------------------------------------------------------------------------------------
 
 #define BOX_WIFI_MAX           6  // saved networks

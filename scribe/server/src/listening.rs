@@ -5,7 +5,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError, mpsc},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::{
@@ -37,7 +37,8 @@ const CLOCK_MS: i64 = 60 * 60 * 1_000;
 pub struct About {
     /// 1, 2, 3… in one session.
     seq: u64,
-    /// When the piece begins, in milliseconds since 1970.
+    /// When the piece begins, in milliseconds since 1970. A device that does not know the time counts from anything:
+    /// see [`Live::ahead`].
     at: i64,
     /// The calendar day where the device is: `2026-12-31`.
     day: String,
@@ -74,11 +75,16 @@ struct Live {
     last: Option<(u64, Heard)>,
     /// Said, and not in the database yet.
     unsaved: Vec<Said>,
+    /// How far the server's clock is ahead of the device's, in milliseconds. 0 unless the device does not know the
+    /// time. One for the whole session: pieces belong together by their times.
+    ahead: i64,
+    used: Instant,
 }
 
 type Slot = Arc<tokio::sync::Mutex<Option<Live>>>;
 
-/// The devices that are listened to now. One for each person: the last one that started.
+/// The devices that are listened to now. One for each person: the last one that started. An older one is refused until
+/// that has been silent for a while.
 pub struct Listeners {
     engine: Arc<dyn Engine>,
     limits: ListeningLimits,
@@ -188,6 +194,13 @@ async fn take(
         .as_ref()
         .filter(|_| same)
         .and_then(|l| l.last.as_ref().map(|(s, _)| *s));
+    let idle = Duration::from_secs(state.config.listening.idle_secs);
+    let starts = about.fresh && about.seq == 1;
+    if !same && !starts && slot.as_ref().is_some_and(|l| l.used.elapsed() < idle) {
+        return Err(ApiError::CannotListen(
+            "Another device of yours is listening.",
+        ));
+    }
     let again = last == Some(about.seq);
     if !again {
         if !about.fresh && last.is_none_or(|l| l + 1 != about.seq) {
@@ -197,18 +210,14 @@ async fn take(
             save(state, user, day, live).await?;
         }
         let now = now_ms();
-        let at = if (about.at - now).abs() > CLOCK_MS {
-            now
-        } else {
-            about.at
+        let ahead = match slot.as_ref().filter(|_| same) {
+            Some(live) => live.ahead,
+            None if (about.at - now).abs() > CLOCK_MS => now - about.at,
+            None => 0,
         };
+        let at = about.at.saturating_add(ahead);
         let fresh = if about.fresh {
-            // Only a session that goes on sends something again
-            Some(if about.seq == 1 {
-                i64::MIN
-            } else {
-                repo::said_until(&state.db, user, from_ms(at)).await?
-            })
+            Some(repo::said_until(&state.db, user, from_ms(at)).await?)
         } else {
             None
         };
@@ -219,10 +228,11 @@ async fn take(
             fresh,
             end: about.end,
         };
-        let heard = ask(state, slot, session, piece).await?;
+        let heard = ask(state, slot, session, ahead, piece).await?;
         if let Some(live) = slot.as_mut() {
             live.unsaved.extend(heard.said.iter().cloned());
             live.last = Some((about.seq, heard));
+            live.used = Instant::now();
         }
     }
     let Some(live) = slot.as_mut() else {
@@ -253,6 +263,7 @@ async fn ask(
     state: &AppState,
     slot: &mut Option<Live>,
     session: Uuid,
+    ahead: i64,
     piece: Piece,
 ) -> Result<Heard, ApiError> {
     let wait = Duration::from_secs(state.config.limits.listening.answer_secs);
@@ -270,6 +281,8 @@ async fn ask(
                 jobs: start(state, wait).await?,
                 last: None,
                 unsaved: Vec::new(),
+                ahead,
+                used: Instant::now(),
             });
         }
         let Some(live) = slot.as_mut() else { break };
@@ -290,7 +303,8 @@ async fn ask(
         }
         *slot = None;
     }
-    Err(ApiError::StartAgain)
+    // Not StartAgain: the device has just done that
+    Err(ApiError::NotUnderstood)
 }
 
 /// The seat of a session that has just ended is free in a moment.

@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "listen.h"
 #include "loader.h"
 #include "notify.h"
 #include "packages.h"
@@ -213,6 +214,7 @@ void app_main(void)
 
     box_lock();
     system_init();
+    listen_init();
     report_crash();
     runtime_start();
     notify_init();

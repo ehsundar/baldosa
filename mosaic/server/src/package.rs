@@ -24,6 +24,16 @@ const ICON_PX: u32 = 124;
 const ID_MAX: usize = 15;
 /// The system that runs `boot`. An older one would open the app without it.
 const BOOT_API: u32 = 3;
+/// The system that knows `$live` and the components that use it. An older one would leave them out.
+const LIVE_API: u32 = 6;
+/// Components of one screen that follow values.
+const LIVE_MOST: usize = 4;
+/// Where `$live` works: these are drawn again on their own.
+const LIVE_PROPS: [(&str, &str); 3] = [
+    ("meter", "value"),
+    ("transcript", "lines"),
+    ("transcript", "open"),
+];
 /// The capability that needs no permission.
 const BASIC: &str = "basic";
 /// What a part of a route is while a package is checked. `system.json` has an app of this name.
@@ -46,6 +56,8 @@ struct Capability {
 #[derive(Debug, Deserialize)]
 struct Contract {
     api: u32,
+    /// Paths for `$live`.
+    live: Vec<String>,
     capabilities: BTreeMap<String, Capability>,
 }
 
@@ -471,6 +483,11 @@ fn check_screen(
         ));
     }
 
+    check_live(p, screen, &mut problem);
+    if count_live(screen) > LIVE_MOST {
+        problem(format!("at most {LIVE_MOST} components with $live"));
+    }
+
     let Some(Value::Object(mut document)) = template::expand_everything(screen, &data) else {
         return problem("must be an object".into());
     };
@@ -539,6 +556,44 @@ fn find_unknown_paths(node: &Value, data: &Value, unknown: &mut BTreeSet<String>
             for (key, value) in o {
                 if !key.starts_with('$') {
                     find_unknown_paths(value, data, unknown);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn count_live(node: &Value) -> usize {
+    match node {
+        Value::Array(entries) => entries.iter().map(count_live).sum(),
+        Value::Object(o) => {
+            usize::from(o.values().any(|v| v.get("$live").is_some()))
+                + o.values().map(count_live).sum::<usize>()
+        }
+        _ => 0,
+    }
+}
+
+/// `$live` only where the device follows it, and only with values made for that.
+fn check_live(p: &Package, node: &Value, problem: &mut impl FnMut(String)) {
+    match node {
+        Value::Array(entries) => entries.iter().for_each(|e| check_live(p, e, problem)),
+        Value::Object(o) => {
+            let kind = o.get("type").and_then(Value::as_str).unwrap_or_default();
+            if matches!(kind, "meter" | "transcript") && p.api < LIVE_API {
+                problem(format!("{kind:?} needs \"api\": {LIVE_API}"));
+            }
+            for (key, value) in o {
+                match value.get("$live") {
+                    Some(path) => {
+                        if !LIVE_PROPS.contains(&(kind, key.as_str())) {
+                            problem(format!("$live does not work for {key:?} of {kind:?}"));
+                        }
+                        if !CONTRACT.live.iter().any(|l| path == l) {
+                            problem(format!("{path} is not a value for $live"));
+                        }
+                    }
+                    None => check_live(p, value, problem),
                 }
             }
         }
@@ -848,6 +903,28 @@ mod tests {
         };
         assert_eq!(deep(20), "");
         assert!(deep(60).contains("nested deeper"));
+    }
+
+    #[test]
+    fn live_values_only_where_they_are_followed() {
+        let live = |kind: &str, key: &str, path: &str| json!({ "type": kind, "label": "x", key: { "$live": path } });
+        let with = |node: Value, api: u32| {
+            problems(|a| {
+                a["api"] = json!(api);
+                a["permissions"] = json!(["listen"]);
+                a["screens"]["/"]["body"] = json!([node]);
+            })
+        };
+        assert_eq!(with(live("meter", "value", "listen.level"), 6), "");
+        let many = vec![live("meter", "value", "listen.level"); 5];
+        let row = json!({ "type": "vstack", "children": many });
+        assert!(with(row, 6).contains("at most 4"));
+        assert_eq!(with(live("transcript", "lines", "listen.lines"), 6), "");
+        assert!(with(live("meter", "value", "listen.level"), 5).contains("\"api\": 6"));
+        assert!(with(live("meter", "label", "listen.open"), 6).contains("does not work"));
+        assert!(
+            with(live("meter", "value", "battery.percent"), 6).contains("not a value for $live")
+        );
     }
 
     #[test]

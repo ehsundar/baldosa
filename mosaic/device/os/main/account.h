@@ -28,3 +28,6 @@ void account_lost(void);
 
 // An access token of the owner, valid until the next call. NULL if not paired or not reachable.
 const char *account_token(void);
+
+// A server refused the token: the next one is new.
+void account_drop_token(void);

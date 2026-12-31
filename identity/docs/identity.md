@@ -366,7 +366,7 @@ user ids only, so someone who has never signed in must exist first.
 - **Who forgets what** on `identity.user.erased`: `tiles` takes the tiles down and deletes pictures, listings and the member; `cms` documents, images
   and shares; `todos` everything of theirs; `messaging` messages, preferences and what they wrote; `mosaic` their devices' pairing; `store` the profile
   and requests for coins, while the ledger keeps its rows under the id; `stats` puts another id in
-  place of theirs. Identity itself keeps what admins did, with "deleted account" for the address. An app that starts to keep something about people subscribes too.
+  place of theirs; `scribe` everything said around their devices. Identity itself keeps what admins did, with "deleted account" for the address. An app that starts to keep something about people subscribes too.
 - **Subscribers.** Other apps subscribe to `identity.user.*` on the bus themselves; identity knows nothing
   of them. Baldosa, the CMS and the store keep their `people` caches with it (`<app>.people`, ADR-0037).
   Messaging is the first (`messaging.people-sync`), with `[apps.messaging]` here for its calls to

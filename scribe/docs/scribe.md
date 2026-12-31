@@ -17,7 +17,7 @@ flowchart LR
 
 | Part | Where |
 |---|---|
-| Device | The [listening service](../../mosaic/docs/apps.md#4-what-the-system-offers) of mosaic's system and the app [`mosaic/apps/scribe`](../../mosaic/apps/scribe) |
+| Device | The [listening service](../../mosaic/docs/system.md#listening) of mosaic's system and the app [`mosaic/apps/scribe`](../../mosaic/apps/scribe) |
 | Server | [`scribe/server`](../server), schema `scribe`, port 8094, `/scribe/api` |
 | Recognition | [`scribe/tinyasr`](../tinyasr), a copy of [TinyASR](https://github.com/dkaraush/tinyasr) (§4) |
 | Web | [`scribe/web`](../web), `/scribe/` |
@@ -33,7 +33,7 @@ second (22 KB). The session is a UUID that the device makes when listening start
 | Parameter | Meaning |
 |---|---|
 | `seq` | 1, 2, 3… |
-| `at` | When the piece begins, milliseconds since 1970. Further than an hour from the server's time it is replaced by that |
+| `at` | When the piece begins, milliseconds since 1970. How the device gets there stays the same for a whole session, because pieces belong together by it. If the first is more than an hour from the server's time, the device does not know the time, and the server counts from its own |
 | `day` | The device's calendar day, for the day the conversation is listed under |
 | `fresh` | Nothing the server has in memory goes before this piece |
 | `end` | Silence follows. Silence is not sent |
@@ -50,7 +50,8 @@ second (22 KB). The session is a UUID that the device makes when listening start
 | Answer | What the device does |
 |---|---|
 | `412 start_again` | The server does not know what came before: after a restart, or a piece is missing. Send the oldest piece it has with `fresh`, and go on from there. Words that were written down already are left out |
-| `503 cannot_listen` | Somebody else is listened to, the models are missing, or the server cannot keep up. Try again later |
+| `422 not_understood` | The recognition failed at this piece, twice. Try again in 5 seconds, and leave it out after three times |
+| `503 cannot_listen` | Somebody else or another device of the same person is listened to, the models are missing, or the server cannot keep up. Try again later |
 
 ## 3. From sound to words
 
@@ -87,7 +88,7 @@ They go into `[scribe.models] dir`. Without them the app runs, and devices hear 
 
 | Route | What |
 |---|---|
-| `/scribe` | The last 14 days that have anything, each with its conversations; delete a day |
+| `/scribe` | The last 14 days that have anything (at most 300 conversations), each with its conversations; delete a day |
 | `/scribe/conversations/{id}` | What was said, with times, at most 200 lines a page; delete it |
 | `/scribe/search?q=` | Sentences with all of these words. Arabic and Persian forms of ی and ک are the same, and a half-space makes no difference |
 
@@ -105,7 +106,30 @@ scribe/tools/send.py meeting.wav <user id>
 
 Tests: `just test`. One needs the models and recordings and is run by hand: see `two_languages_one_after_the_other` in `recogniser.rs`.
 
-## 7. Open questions
+## 7. Switching it on in production
+
+It is not in `[serve] apps` yet: an older binary would refuse its section ([app template §7](../../kit/docs/app-template.md#7-a-new-app)). In this order:
+
+1. Release the binary, then on the VM `platform/postgres/add-app.sh scribe` (role and schema; the peer map comes with step 2).
+2. A folder for the models that the user `baldosa` can write, `/var/lib/baldosa/scribe`, and in `platform/config/production.toml`:
+
+   ```toml
+   [scribe.server]
+   bind = "127.0.0.1:8094"
+
+   [scribe.database]
+   url = "postgres://scribe@localhost/baldosa?host=/var/run/postgresql"
+
+   [scribe.models]
+   dir = "/var/lib/baldosa/scribe"
+   ```
+
+   with `"scribe"` in `[serve] apps`, and `just deploy-config`.
+3. `platform run scribe models` fetches the models. Give yourself the role `scribe` on the admin site, unless you are `admin`.
+4. Measure: speak for a few minutes and watch the processor. The server has two for everything. If it is too slow, `listening.beam = 1` first.
+5. Publish the firmware and then the app Scribe on the admin site. The app needs system 6.
+
+## 8. Open questions
 
 - Who spoke. TinyASR does not tell.
 - Cleaning the sound before the recognition, if a room is noisy.

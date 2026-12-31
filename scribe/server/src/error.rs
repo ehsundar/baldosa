@@ -20,6 +20,9 @@ pub enum ApiError {
     /// The device's piece does not follow what the server has: it sends again what it still holds.
     #[error("start again")]
     StartAgain,
+    /// The recognition ended at this piece, twice. The device tries again a little later, and then leaves it out.
+    #[error("the recognition failed at this piece")]
+    NotUnderstood,
     #[error("cannot listen: {0}")]
     CannotListen(&'static str),
     #[error(transparent)]
@@ -69,6 +72,11 @@ impl IntoResponse for ApiError {
                 StatusCode::PRECONDITION_FAILED,
                 "start_again",
                 "Send what you still have, from the start.".to_owned(),
+            ),
+            Self::NotUnderstood => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "not_understood",
+                "Something went wrong with understanding this. It is tried again.".to_owned(),
             ),
             Self::CannotListen(why) => (
                 StatusCode::SERVICE_UNAVAILABLE,

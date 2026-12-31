@@ -10,7 +10,7 @@ typedef enum { AWAKE, DIMMED, OFF } state_t;
 
 static state_t state;
 static int brightness;
-static bool always_on, keep_on;
+static bool always_on, keep_on, stay_dim;
 static bool asleep; // on request, since
 static uint32_t slept_at;
 static lv_obj_t *shield; // covers everything while off, so that the waking touch presses nothing
@@ -51,7 +51,7 @@ static void on_check(lv_timer_t *timer)
         enter(OFF);
     } else if (idle < DIM_AFTER_MS) {
         enter(AWAKE);
-    } else if (idle < OFF_AFTER_MS || (keep_on && always_on)) {
+    } else if (idle < OFF_AFTER_MS || (keep_on && always_on) || stay_dim) {
         enter(DIMMED);
     } else {
         enter(OFF);
@@ -88,6 +88,8 @@ void box_screen_keep_on(bool on)
 {
     keep_on = on;
 }
+
+void box_screen_stay_dim(bool on) { stay_dim = on; }
 
 void box_screen_wake(void)
 {

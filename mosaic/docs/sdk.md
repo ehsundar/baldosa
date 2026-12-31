@@ -26,6 +26,7 @@
 | Sound | `system.sound.play`, `.notes` | `box_sound_play()`, `box_sound_notes()` |
 | Screen | `system.screen.keep_on`, `.wake`, `.off` | `box_screen_*`; events |
 | Motion | `motion.up`, `motion.face_down` | `box_motion_*`, 50 times a second; events |
+| Listening | `listen.on`, live `.level`, `.lines`, `.open`, `system.listen.*` | None: use a screen in JSON |
 | Microphone | `microphone.level` | `box_microphone_*`, `box_record_*`; events |
 | Later | `system.timer.*` | `box_alarm_add()` |
 | Servers | `server` of the package | `box_server_ask()`, `box_server_send()`: calls that an app has [for devices](../../docs/adr/0059-devices-in-other-apps.md) |

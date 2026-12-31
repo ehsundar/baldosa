@@ -125,10 +125,23 @@ They look values up; there is nothing to compute with. The rules are in Rust and
 |---|---|
 | `"{{battery.percent}}%"` | Text. A missing value is an empty text |
 | `{ "$value": "settings.volume" }` | The value with its type, for a `stepper`, a `toggle` or a parameter. A missing one leaves the field out |
+| `{ "$live": "listen.level" }` | The value while it changes, up to 20 times a second. See below |
 | `"$each": "apps.all"` in an entry of a list | The entry once for each, as `item`. With one object instead of a list: once |
 | `"$if": "account.paired"`, `"$unless": …` in an object | The object, if the value is there and not false, 0 or empty. Both together: both must hold |
 
 A path may contain placeholders itself: `"$each": "apps.by_id.{{route.id}}"`.
+
+**Live values.** A screen is drawn again from the start when one of its values changes, at most four times a second. That is too slow for a sound and would move
+the words from under a reader's eyes. With `$live` only that component follows the value:
+
+```json
+{ "type": "meter", "label": "How loud it is", "value": { "$live": "listen.level" } },
+{ "type": "transcript", "label": "What was said", "lines": { "$live": "listen.lines" }, "open": { "$live": "listen.open" }, "empty": "What is said appears here." }
+```
+
+- It works for `value` of `meter`, and `lines` and `open` of `transcript`, at most four such components on a page, from `"api": 6` on. Everywhere else the check refuses it.
+- The values made for it are `live` in `system.json`.
+- A page that shows its end stays at its end when a transcript gets longer. So put what should stay in view, such as the meter, below the transcript.
 
 ## 4. What the system offers
 
@@ -142,6 +155,7 @@ packages against it, and the device checks again when an action runs, also one t
 | `screen` | | `system.screen.keep_on`, `.wake`, `.off` |
 | `motion` | `motion.up` is the edge that is on top: `top`, `right`, `bottom` or `left`; `motion.face_down` | |
 | `microphone` | `microphone.level`, 0-100. Nothing is recorded | |
+| `listen` | `listen.on`, `.problem`; live: `.level`, `.lines`, `.open` | `system.listen.start`, `.stop`, `.toggle`: speech goes to [Scribe](../../scribe/docs/scribe.md), which answers with the words. One for the whole device: it goes on behind other apps with a red dot on every screen, and is off after a restart |
 | `timer` | `timer`, the app's own | `system.timer.start`, `.toggle` (pause and go on), `.stop`: one timer for each app; it rings over any app |
 | `storage` | `data`, the app's own; `history` | `system.data.set`, `.add` (starting again at `wrap`), `.toggle`, `.clear`; `system.history.add` counts per day for a week, once the date is set. 4 KB of JSON, deleted with the app |
 | `account` | `account.owner` | |

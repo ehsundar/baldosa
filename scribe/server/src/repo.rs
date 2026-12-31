@@ -93,15 +93,16 @@ pub struct Conversation {
 }
 
 /// The conversations of the last `days` days that have any, before `before`: the newest day first, in each day the
-/// earliest conversation first.
+/// earliest conversation first. At most `limit` conversations, and only whole days.
 pub async fn days(
     db: &PgPool,
     user: Uuid,
     before: Option<Date>,
     days: i64,
+    limit: i64,
     preview: i32,
 ) -> Result<Vec<Conversation>, sqlx::Error> {
-    sqlx::query_as!(
+    let mut found = sqlx::query_as!(
         Conversation,
         r#"SELECT c.id, c.day, c.started_at, c.ended_at,
                   coalesce((SELECT left(l.text, $4) FROM lines l WHERE l.conversation_id = c.id
@@ -110,14 +111,23 @@ pub async fn days(
            WHERE c.user_id = $1 AND c.day IN
              (SELECT DISTINCT day FROM conversations
               WHERE user_id = $1 AND ($2::date IS NULL OR day < $2) ORDER BY day DESC LIMIT $3)
-           ORDER BY c.day DESC, c.started_at"#,
+           ORDER BY c.day DESC, c.started_at LIMIT $5"#,
         user,
         before,
         days,
-        preview
+        preview,
+        limit + 1
     )
     .fetch_all(db)
-    .await
+    .await?;
+    if i64::try_from(found.len()).is_ok_and(|n| n > limit)
+        && let (Some(first), Some(last)) = (found.first().map(|c| c.day), found.pop())
+        && last.day != first
+    {
+        // The last day may not be whole: it is on the next page
+        found.retain(|c| c.day != last.day);
+    }
+    Ok(found)
 }
 
 /// Is there anything before this day?

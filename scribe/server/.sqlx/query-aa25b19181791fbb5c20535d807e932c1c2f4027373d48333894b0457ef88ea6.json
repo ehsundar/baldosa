@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversations (user_id, day, started_at, ended_at)\n             SELECT $1, d, t, t FROM (SELECT make_date(2026, 12, $2) AS d,\n                                             make_timestamptz(2026, 12, $2, $3, 0, 0, 'UTC') AS t) x",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aa25b19181791fbb5c20535d807e932c1c2f4027373d48333894b0457ef88ea6"
+}

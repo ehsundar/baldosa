@@ -31,9 +31,11 @@ def main():
         assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, RATE), "16 bits, mono, 22050 Hz"
         frames = memoryview(w.readframes(w.getnframes())).cast("h")
     session, start, slowest = uuid.uuid4(), time.time(), 0
+    fast = "--fast" in sys.argv
+    said = start - (len(frames) / RATE if fast else 0)  # fast: as if it had just ended
     pieces = [bytes(map(mu_law, frames[i : i + RATE])) for i in range(0, len(frames), RATE)]
     for i, piece in enumerate(pieces):
-        about = f"seq={i + 1}&at={int(start * 1000) + i * 1000}&day={datetime.date.today()}"
+        about = f"seq={i + 1}&at={int(said * 1000) + i * 1000}&day={datetime.date.today()}"
         about += "&fresh=true" * (i == 0) + "&end=true" * (i + 1 == len(pieces))
         request = urllib.request.Request(
             f"http://127.0.0.1:8094/v1/device/sound/{session}?{about}",
@@ -53,7 +55,7 @@ def main():
         for line in heard["lines"]:
             print(f"  {line['at']} {line['lang']}  {line['text']}")
         print(f"{i + 1:>4} {took * 1000:4.0f} ms  … {heard['open']}")
-        if "--fast" not in sys.argv:
+        if not fast:
             time.sleep(max(0, start + i + 1 - time.time()))
     print(f"slowest answer: {slowest * 1000:.0f} ms; sound: {len(frames) / RATE:.0f} s, all in {time.time() - start:.0f} s")
 

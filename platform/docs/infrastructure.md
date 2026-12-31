@@ -123,7 +123,7 @@ flowchart TB
 | ↳ scribe | | Role `scribe`; `127.0.0.1:8094`, no internal listener; health `/healthz`; its speech models in `[scribe.models] dir` ([Scribe](../../scribe/docs/scribe.md)). **Not in `[serve] apps` yet** |
 | ↳ bus | | Role `bus` (owner of schema `bus`); `127.0.0.1:8091`; health `/healthz`; the bus's migrations at start-up; the admin site's one Bus section for every app, and the bus's upkeep (expired leases, pruning), run here only ([Bus](../../bus/docs/bus.md)) |
 | `platform-backup.timer` → `.service` | [`platform/backup/`](../backup) scripts, 03:00 UTC daily | OS user `backup` (peer → role `backup`, `pg_read_all_data`); `pg_dump -Fc` of each database in `BACKUP_DATABASES` (`baldosa`; one app: `pg_restore -n <app>`) → `baldosa-backups/pg/<db>/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly |
-| `postgresql@17-main` | The database server; database `baldosa`, schemas `identity`, `tiles`, `todos`, `cms`, `store`, `messaging`, `mosaic`, `stats`, `bus` | see §3 |
+| `postgresql@17-main` | The database server; database `baldosa`, schemas `identity`, `tiles`, `todos`, `cms`, `store`, `messaging`, `mosaic`, `stats`, `scribe`, `bus` | see §3 |
 
 [`baldosa.service`](../systemd/baldosa.service) runs `ExecStart=/opt/baldosa/current/baldosa serve` as
 `User=baldosa`, with `BALDOSA_CONFIG=/etc/baldosa/production.toml:/etc/baldosa/secrets.toml`; which apps

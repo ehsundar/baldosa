@@ -39,6 +39,8 @@ static uint8_t *record; // the file, or NULL
 static int recorded, record_max; // samples
 static volatile bool recording;
 
+static box_hear_cb_t hearing; // protected by record_mutex
+
 // G.711
 static uint8_t to_mu_law(int sample)
 {
@@ -85,6 +87,17 @@ static void write_header(uint8_t *file, int samples)
 
 int box_record_ms(void) { return recording ? recorded * 1000LL / RECORD_RATE : 0; }
 
+static void pass_on(const int16_t *samples)
+{
+    static uint8_t sound[PIECE];
+    if (hearing) {
+        for (int i = 0; i < PIECE; i++) {
+            sound[i] = to_mu_law(samples[i] * 2); // speech is quiet here
+        }
+        hearing(sound, decibels);
+    }
+}
+
 static int level_of(const int16_t *samples, int count)
 {
     float sum = 0, squares = 0;
@@ -121,6 +134,7 @@ static void microphone_task(void *unused)
             int heard = level_of(samples, PIECE);
             xSemaphoreTake(record_mutex, portMAX_DELAY);
             keep(samples, PIECE);
+            pass_on(samples);
             xSemaphoreGive(record_mutex);
             level = box_sound_is_playing() ? 0 : heard;
             if (level >= LOUD && armed) {
@@ -133,6 +147,7 @@ static void microphone_task(void *unused)
         esp_codec_dev_close(microphone);
     }
 }
+
 
 static bool wanted; // by box_microphone_listen()
 
@@ -151,7 +166,7 @@ static void switch_on(bool on)
 void box_microphone_listen(bool on)
 {
     wanted = on;
-    if (on ? !listening : !recording) {
+    if (on ? !listening : !recording && !hearing) {
         switch_on(on);
     }
 }
@@ -167,7 +182,7 @@ static uint8_t *take_record(void)
     if (record_mutex) {
         xSemaphoreGive(record_mutex);
     }
-    if (!wanted && listening) {
+    if (!wanted && !hearing && listening) {
         switch_on(false);
     }
     return file;
@@ -201,6 +216,21 @@ void *box_record_stop(size_t *size)
     write_header(file, samples);
     *size = HEADER + samples;
     return file;
+}
+
+void box_microphone_hear(box_hear_cb_t hear)
+{
+    if (hear && !listening) {
+        switch_on(true); // makes the mutex
+    }
+    if (record_mutex) {
+        xSemaphoreTake(record_mutex, portMAX_DELAY);
+        hearing = hear;
+        xSemaphoreGive(record_mutex);
+    }
+    if (!hear && !wanted && !recording && listening) {
+        switch_on(false);
+    }
 }
 
 void box_record_drop(void) { free(take_record()); }

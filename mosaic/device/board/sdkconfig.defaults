@@ -32,6 +32,9 @@ CONFIG_LV_USE_CUSTOM_MALLOC=y
 CONFIG_LV_USE_CLIB_STRING=y
 CONFIG_LV_USE_CLIB_SPRINTF=y
 CONFIG_LV_DEF_REFR_PERIOD=15
+# Persian runs from right to left, and its letters join. Each text in the direction of its first letter
+CONFIG_LV_USE_BIDI=y
+CONFIG_LV_USE_ARABIC_PERSIAN_CHARS=y
 # Icons of apps are PNGs
 CONFIG_LV_USE_LODEPNG=y
 

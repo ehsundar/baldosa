@@ -165,6 +165,8 @@ void account_moved(void)
     box_shared_set_text("firmware", "");
 }
 
+void account_drop_token(void) { good_until = 0; }
+
 const char *account_token(void)
 {
     if (token[0] && esp_log_timestamp() < good_until) {

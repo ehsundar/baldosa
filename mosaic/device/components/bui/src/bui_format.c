@@ -40,6 +40,17 @@ void bui_format_date(char *text, size_t size, const char *iso, bool with_time)
     }
 }
 
+void bui_format_time(char *text, size_t size, const char *iso, int offset)
+{
+    int hour, minute;
+    if (sscanf(iso, "%*4d-%*2d-%*2dT%2d:%2d", &hour, &minute) != 2) {
+        snprintf(text, size, "%s", iso);
+        return;
+    }
+    int minutes = (((hour * 60 + minute + offset / 60) % 1440) + 1440) % 1440;
+    snprintf(text, size, "%02d:%02d", minutes / 60, minutes % 60);
+}
+
 // Copies one UTF-8 character and returns its length.
 static size_t copy_character(char *text, const char *from)
 {

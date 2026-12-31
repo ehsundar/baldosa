@@ -180,6 +180,16 @@ static cJSON *expand_object(scope_t scope, const cJSON *node)
     if (!is_kept(scope, node)) {
         return NULL;
     }
+    if (cJSON_HasObjectItem(node, "$live")) { // looked up by whoever draws it, again and again
+        const char *path = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(node, "$live"));
+        char *text = path ? fill_in(scope, path) : NULL;
+        cJSON *live = text ? cJSON_CreateObject() : NULL;
+        if (live) {
+            cJSON_AddStringToObject(live, "$live", text);
+        }
+        cJSON_free(text);
+        return live;
+    }
     if (cJSON_HasObjectItem(node, "$value")) {
         const cJSON *value = refer(scope, node, "$value");
         return value && !cJSON_IsNull(value) ? cJSON_Duplicate(value, true) : NULL;

@@ -23,6 +23,7 @@
     { "name": "unless is the opposite", "template": { "a": { "$unless": "on", "x": 1 }, "b": { "$unless": "off", "x": 1 } }, "result": { "b": { "x": 1 } } },
     { "name": "if filters each", "template": [{ "$each": "list", "$if": "item.ok", "id": "{{item.id}}" }], "result": [{ "id": "a" }] },
     { "name": "both conditions count", "template": [{ "$if": "on", "$unless": "name", "a": 1 }, { "$if": "on", "$unless": "off", "a": 2 }], "result": [{ "a": 2 }] },
+    { "name": "live stays, for whoever draws it", "template": { "a": { "$live": "by_id.{{route.id}}.title" }, "b": { "$live": "missing" } }, "result": { "a": { "$live": "by_id.a.title" }, "b": { "$live": "missing" } } },
     { "name": "braces that are not a placeholder stay", "template": ["{{", "{{}} {name}", "{{a b}}"], "result": ["{{", "{{}} {name}", "{{a b}}"] }
   ]
 }

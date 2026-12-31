@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../main/pieces.c"
 #include "../main/template.c"
 #include "../main/wordmark.c"
 #include "../main/zone.c"
@@ -104,8 +105,91 @@ static int check_zones(void)
     return failed;
 }
 
+// `count` blocks of 50 ms, all of `value`
+static int64_t clock_ms;
+static void hear(pieces_t *pieces, int count, uint8_t value, float decibels)
+{
+    uint8_t block[PIECES_BLOCK];
+    memset(block, value, sizeof(block));
+    for (int i = 0; i < count; i++) {
+        pieces_add(pieces, block, decibels, clock_ms += 50);
+    }
+}
+
+#define CHECK(what) do { if (!(what)) { printf("pieces, line %d: %s\n", __LINE__, #what); return 1; } } while (0)
+
+static int check_pieces(void)
+{
+    enum { ROOM = 5 };
+    static uint8_t sound[(ROOM + 1) * PIECES_SIZE], got[PIECES_SIZE];
+    piece_t list[ROOM + 1], p;
+    pieces_t pieces;
+    pieces_init(&pieces, sound, list, ROOM);
+
+    hear(&pieces, 100, 1, -68); // silence is not sent
+    CHECK(!pieces_next(&pieces, &p, got) && pieces_all_sent(&pieces));
+    int64_t began = clock_ms;
+    hear(&pieces, 15, 2, -30);
+    CHECK(pieces_next(&pieces, &p, got));
+    CHECK(p.seq == 1 && p.fresh && !p.end && p.size == PIECES_SIZE && p.at == began - 50 * PIECES_BEFORE);
+    CHECK(got[0] == 1 && got[PIECES_BEFORE * PIECES_BLOCK - 1] == 1 && got[PIECES_BEFORE * PIECES_BLOCK] == 2);
+    pieces_done(&pieces, 1, 0);
+    CHECK(!pieces_next(&pieces, &p, got) && pieces.count == 1); // sent, but the server may still need it
+    hear(&pieces, 60, 1, -68); // 5 blocks were left, and silence ends it 40 later: two pieces and a quarter
+    CHECK(pieces_next(&pieces, &p, got) && p.seq == 2 && !p.fresh && !p.end);
+    pieces_done(&pieces, 2, 1);
+    CHECK(pieces.count == 3 && pieces_next(&pieces, &p, got) && p.seq == 3 && !p.end);
+
+    // The server has forgotten everything: what is here goes again, the first as a beginning
+    pieces_restart(&pieces);
+    CHECK(pieces_next(&pieces, &p, got) && p.seq == 2 && p.fresh);
+    pieces_done(&pieces, 2, 1);
+    CHECK(pieces_next(&pieces, &p, got) && p.seq == 3 && !p.fresh);
+    pieces_skip(&pieces, 9); // not the one that waits
+    CHECK(pieces_next(&pieces, &p, got) && p.seq == 3 && !p.fresh);
+    pieces_skip(&pieces, 3);
+    CHECK(pieces_next(&pieces, &p, got) && p.seq == 4 && p.fresh && pieces.count == 1);
+    CHECK(pieces_next(&pieces, &p, got) && p.seq == 4 && p.end && p.size == 5 * PIECES_BLOCK);
+    pieces_done(&pieces, 4, 4);
+    CHECK(pieces.count == 0 && pieces_all_sent(&pieces));
+
+    // No server for longer than there is room: the oldest are lost, and the rest is in order
+    for (int i = 0; i < 8; i++) {
+        hear(&pieces, PIECES_BLOCKS, 10 + i, -20);
+    }
+    CHECK(pieces.count == ROOM && pieces.lost);
+    CHECK(pieces_next(&pieces, &p, got) && p.fresh && p.seq == pieces.last_seq - ROOM + 1);
+    for (uint32_t seq = p.seq; pieces_next(&pieces, &p, got); seq++) {
+        CHECK(p.seq == seq && got[PIECES_SIZE - 1] <= 17);
+        pieces_done(&pieces, p.seq, p.seq);
+    }
+    CHECK(got[0] >= 16);
+
+    // Stopped in the middle of speech, also right after a whole piece
+    while (pieces.open.size) {
+        hear(&pieces, 1, 3, -20);
+    }
+    pieces_end(&pieces);
+    p.end = false;
+    while (pieces_next(&pieces, &p, got)) {
+        pieces_done(&pieces, p.seq, p.seq);
+    }
+    CHECK(p.end && p.size == PIECES_BLOCK && got[0] == 0xFF);
+    pieces_end(&pieces);
+    CHECK(pieces_all_sent(&pieces));
+
+    // A fan is speech at first, and then silence
+    hear(&pieces, 20 * 60, 4, -45);
+    CHECK(!pieces.speech);
+    puts("pieces of sound: all checks passed");
+    return 0;
+}
+
 int main(void)
 {
+    if (check_pieces() != 0) {
+        return 1;
+    }
     char *text = read_file("../contracts/template.json");
     cJSON *contract = cJSON_Parse(text);
     const cJSON *data = cJSON_GetObjectItem(contract, "data"), *test;
