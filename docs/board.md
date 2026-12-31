@@ -19,7 +19,6 @@ _Nothing._
 - **B-49** · identity · once on the live site: sign-in with a link by email, on a phone; whether the email arrives and where
 - **B-50** · all · once on the live site, signed in: "Today" in the admin, a coin request answered, a code made, "How it's going", taking a tile down
   (all of it was tried locally, 2026-12-30)
-- **B-51** · platform · the server's disk is 91 % full (3.4 GB free): 21 GB of it is old Rust build output, `/root/code/baldosa/target`, which can go
 - **B-1** · mosaic · the wall of tiles is tried by hand on the device (dragging, zooming), then published on the admin site
 - **B-2** · mosaic · the store shows Pomodoro's new version; publish it on the admin site if it still has the old icon
 - **B-3** · cms · the new editor is tried once in production: edit a page, paste a picture
