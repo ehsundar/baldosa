@@ -11,7 +11,7 @@ A release adds two to four lines at the top (`/release`). The older sections bel
 A new app: mosaic listens at the desk, shows what is said live in English and Persian, and the web has it by day, to read and search. The sound is never kept
 ([ADR-0073](adr/0073-scribe-keeps-text-never-sound.md)). BUI has a meter and a transcript (1.9), and apps made of JSON follow live values; the device shows Persian. Tried on the board by the owner;
 that found that no device could use an app that not everybody has, and that a refused token looked like no network, both fixed. A server killed in mid-speech lost and doubled nothing.
-Released switched off: production needs its schema, models and configuration first. Not checked: its speed on the server, a whole day of listening.
+Switched on in production after the release; the server understands 2.3 seconds of speech a second. Not checked: a device listening to production, a whole day of it.
 
 ## The new look, slice 5: wide screens and Today — 2026-12-30 (v0.1.34)
 

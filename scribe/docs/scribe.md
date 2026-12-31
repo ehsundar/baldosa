@@ -68,7 +68,9 @@ in it. So the first words of a sentence in the other language can look wrong for
 **Conversations.** After `listening.conversation_gap_secs` (5 minutes) without a word, a new one begins.
 
 **Speed.** On a MacBook with an A18 Pro, one processor does 8 to 12 seconds of speech a second, and an answer takes 60 to 280 ms. Silence costs nothing.
-Tried on a board on 2026-12-31: English from a loudspeaker in the same room, live on the screen and right but for one first word. On the production server it has **not been measured yet**.
+Tried on a board on 2026-12-31: English from a loudspeaker in the same room, live on the screen and right but for one first word. On the production server (Skylake,
+AVX2) one processor does 2.3 seconds of speech a second, with a beam of 4 as with 1, and the slowest second took a second (2026-12-31): the text keeps up, and while people talk
+a bit under half of one of its two processors is busy.
 
 ## 4. TinyASR and its models
 
@@ -106,30 +108,12 @@ scribe/tools/send.py meeting.wav <user id>
 
 Tests: `just test`. One needs the models and recordings and is run by hand: see `two_languages_one_after_the_other` in `recogniser.rs`.
 
-## 7. Switching it on in production
+## 7. In production
 
-It is not in `[serve] apps` yet: an older binary would refuse its section ([app template §7](../../kit/docs/app-template.md#7-a-new-app)). In this order:
+On since 2026-12-31 (v0.1.35): `scribe` in `[serve] apps`, its section in `platform/config/production.toml`, and the models in `/var/lib/baldosa/scribe`, which belongs to the user
+`baldosa`. After a change of the models' version, `platform run scribe models` on the VM fetches the new ones; a listening device gets them the next time it starts.
 
-1. Release the binary, then on the VM `platform/postgres/add-app.sh scribe` (role and schema; the peer map comes with step 2).
-2. A folder for the models that the user `baldosa` can write, `/var/lib/baldosa/scribe`, and in `platform/config/production.toml`:
-
-   ```toml
-   [scribe.server]
-   bind = "127.0.0.1:8094"
-
-   [scribe.database]
-   url = "postgres://scribe@localhost/baldosa?host=/var/run/postgresql"
-
-   [scribe.models]
-   dir = "/var/lib/baldosa/scribe"
-   ```
-
-   with `"scribe"` in `[serve] apps`, and `just deploy-config`.
-3. `platform run scribe models` fetches the models. Give yourself the role `scribe` on the admin site, unless you are `admin`.
-4. Measure: speak for a few minutes and watch the processor. The server has two for everything. If it is too slow, `listening.beam = 1` first.
-5. Publish the app Scribe on the admin site. It needs system 6, which devices are offered with the release in step 1.
-
-Once `[scribe]` is in `production.toml`, an older binary does not start with it: before a rollback, take the section and the name out again.
+An older binary than v0.1.35 does not start with `[scribe]` in `production.toml`: before a rollback that far, take the section and the name out and run `just deploy-config`.
 
 ## 8. Open questions
 

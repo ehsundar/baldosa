@@ -12,15 +12,14 @@ _Nothing._
 
 ## Waiting on the owner
 
-- **B-52** · scribe, mosaic · a whole day of Scribe listening on the device, once it is in production (the owner tried it by hand on 2026-12-31: it works well)
-- **B-53** · scribe · Scribe goes to production, and its speed there is measured ([steps](../scribe/docs/scribe.md#7-switching-it-on-in-production)); B-51 first, the disk is nearly full
+- **B-52** · scribe, mosaic · Scribe listens to production for the first time, then for a whole day; its app is published in the store (admin site, mosaic, Apps) if others should get it
 - **B-32** · all · friends who joined before v0.1.23 get 30 coins by hand (admin site, Accounts)
 - **B-38** · tiles · once on the live site, in the installed app: sign-in with Google, a picture, pay, wall (the same way works locally in the installed app with the development sign-in, 2026-12-29)
 - **B-48** · all · the words of the rules and privacy page are read (CMS, Pages, `help/rules`): what we keep, 30 days, backups for a year; and Help
 - **B-49** · identity · once on the live site: sign-in with a link by email, on a phone; whether the email arrives and where
 - **B-50** · all · once on the live site, signed in: "Today" in the admin, a coin request answered, a code made, "How it's going", taking a tile down
   (all of it was tried locally, 2026-12-30)
-- **B-51** · platform · the server's disk is 91 % full (3.6 GB free): what may go, or a larger one
+- **B-51** · platform · the server's disk is 91 % full (3.4 GB free): 21 GB of it is old Rust build output, `/root/code/baldosa/target`, which can go
 - **B-1** · mosaic · the wall of tiles is tried by hand on the device (dragging, zooming), then published on the admin site
 - **B-2** · mosaic · the store shows Pomodoro's new version; publish it on the admin site if it still has the old icon
 - **B-3** · cms · the new editor is tried once in production: edit a page, paste a picture
