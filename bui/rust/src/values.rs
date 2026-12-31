@@ -275,6 +275,8 @@ pub enum DateStyle {
     DateTime,
     /// Relative to now, e.g. "in 3 days", "2 hours ago".
     Relative,
+    /// BUI 1.9: the time of day, e.g. "14:05". Older clients show the date as well.
+    Time,
 }
 
 /// A typed value inside `key_value` (§11): each client formats it with native locale APIs.

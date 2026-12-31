@@ -20,7 +20,10 @@ members = [
     "messaging/client",
     "mosaic/server",
     "stats/server",
+    "scribe/server",
 ]
+# Copied unchanged (scribe/docs/scribe.md §4): its own lints and style, but built and tested with scribe.
+exclude = ["scribe/tinyasr"]
 
 [workspace.package]
 version = "0.1.0"
@@ -79,6 +82,7 @@ store = { path = "store/server" }
 messaging = { path = "messaging/server" }
 mosaic = { path = "mosaic/server" }
 stats = { path = "stats/server" }
+scribe = { path = "scribe/server" }
 bus-app = { path = "bus/server" }
 
 [workspace.lints.rust]
@@ -109,6 +113,9 @@ opt-level = 3
 [profile.dev.package.resvg]
 opt-level = 3
 [profile.dev.package.tiny-skia]
+opt-level = 3
+# Speech recognition unoptimised is slower than speech.
+[profile.dev.package.tinyasr]
 opt-level = 3
 
 # Debug info dominates target/ size (aws-sdk, sqlx…); keep backtraces for our crates only.

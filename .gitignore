@@ -28,3 +28,6 @@ config/secrets.toml
 # insta pending snapshots and the IDE folder
 *.snap.new
 .openidea/
+
+# The speech models: `just run scribe models` fetches them
+scribe/models/

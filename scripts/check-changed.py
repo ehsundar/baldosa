@@ -22,14 +22,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PG = os.environ.get("DEV_PG", "localhost:55432")
-APPS = ["identity", "tiles", "todos", "cms", "store", "messaging", "mosaic", "stats"]
-WEB = ["bui/web", "todos/web", "cms/web", "store/web", "admin/web", "mosaic/web", "tiles/clients/web"]
+APPS = ["identity", "tiles", "todos", "cms", "store", "messaging", "mosaic", "stats", "scribe"]
+WEB = ["bui/web", "todos/web", "cms/web", "store/web", "admin/web", "mosaic/web", "scribe/web", "tiles/clients/web"]
 DEVICE = "mosaic/device/"
 # What a change to one of these can break is everything built from them.
 ALL_RUST = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "clippy.toml", ".cargo/")
 ALL_WEB = ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml")
 # Files that a crate reads from outside its own folder.
 READ_BY = {
+    "scribe/tinyasr/": ["scribe"],
     "bui/contracts/": ["bui", "bui-server"],
     "tiles/contracts/": ["tiles", "tiles-core"],
     "messaging/server/copy/": ["cms"],

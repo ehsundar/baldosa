@@ -6,7 +6,7 @@
 # Installed as /etc/caddy/Caddyfile (+ snippets.caddy) by platform/deploy.sh; validated before every
 # reload. Every app runs in the one process, baldosa.service (ADR-0040), on ports of its own (all
 # loopback): identity 8081 (public) / 8082 (internal), tiles 8080 / 8090, todos 8083, cms 8084 / 8087,
-# store 8085 / 8086, messaging 8088 / 8089, bus 8091, mosaic 8092, stats 8093. Internal listeners are never routed here.
+# store 8085 / 8086, messaging 8088 / 8089, bus 8091, mosaic 8092, stats 8093, scribe 8094. Internal listeners are never routed here.
 {
 	# The admin API stays on localhost:2019: `systemctl reload caddy` uses it.
 	http_port 8000
@@ -109,6 +109,13 @@ http://baldosa.app {
 		redir /mosaic /mosaic/ 308
 		handle_path /mosaic/* {
 			import spa /srv/www/mosaic/current
+		}
+
+		# --- Scribe (scribe/docs/scribe.md): a device sends sound, answered with words; the web shows them.
+		import authed_api /scribe/api scribe 127.0.0.1:8082 127.0.0.1:8094
+		redir /scribe /scribe/ 308
+		handle_path /scribe/* {
+			import spa /srv/www/scribe/current
 		}
 
 		# --- Admin site (admin/docs/admin.md): a static shell; each app serves its own section through its API

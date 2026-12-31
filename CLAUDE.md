@@ -7,7 +7,8 @@ blog and content other apps mount or embed, `cms/docs/cms.md`), the **store** (`
 grants to apps, Stripe, invoices, refunds, and the platform coin wallet, `store/docs/store.md`; its wire contract
 with apps is `store/docs/store-contract.md`), the shared server-driven
 UI **BUI** (`bui/`), **stats** (`stats/`: what happened in the apps, counted from the bus,
-`stats/docs/stats.md`), the shared **bus** (`bus/`: pub/sub, retries and schedules on each app's Postgres,
+`stats/docs/stats.md`), **Scribe** (`scribe/`: what is said near a device, as text and never as sound,
+`scribe/docs/scribe.md`), the shared **bus** (`bus/`: pub/sub, retries and schedules on each app's Postgres,
 `bus/docs/bus.md`), the one binary `baldosa` that runs every app (`cli/`, on `kit/`; `kit/docs/app-template.md`), the
 VM's configuration (`platform/`), the landing page (`landing/`) and **mosaic** (`mosaic/`: the platform on an ESP32-S3
 touchscreen box, firmware in C with its own toolchain and rules, `mosaic/CLAUDE.md`, ADR-0047). The docs are the source of truth: each
@@ -31,7 +32,7 @@ spans modules (development guide, ADRs, decision log, status, board, history, lo
   databases, `BALDOSA_*`, `baldosa.service`, the BUI protocol's headers). "Baldosa" and "Tasks" are
   product labels: plain text where people read them, no brand configuration. — ADR-0038
 - **One database, a schema per app** (`baldosa`; `baldosa_dev` in development): each app's role owns its
-  schema (`identity`, `tiles`, `todos`, `cms`, `store`, `messaging`, `mosaic`, `stats`) and its SQL stays unqualified (the
+  schema (`identity`, `tiles`, `todos`, `cms`, `store`, `messaging`, `mosaic`, `stats`, `scribe`) and its SQL stays unqualified (the
   app's connections put its schema first, `kit::db`). **No reads, writes, joins or foreign keys across
   app schemas** unless the owner has approved that specific grant; it is then a migration of the owning
   app, listed in `docs/development.md` ("Cross-schema grants"). — ADR-0034

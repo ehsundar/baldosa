@@ -10,4 +10,5 @@ CMS_DATABASE_URL = { value = "postgres://cms_dev:cms_dev@localhost:55432/baldosa
 STORE_DATABASE_URL = { value = "postgres://store_dev:store_dev@localhost:55432/baldosa_dev", force = false }
 MESSAGING_DATABASE_URL = { value = "postgres://messaging_dev:messaging_dev@localhost:55432/baldosa_dev", force = false }
 MOSAIC_DATABASE_URL = { value = "postgres://mosaic_dev:mosaic_dev@localhost:55432/baldosa_dev", force = false }
+SCRIBE_DATABASE_URL = { value = "postgres://scribe_dev:scribe_dev@localhost:55432/baldosa_dev", force = false }
 STATS_DATABASE_URL = { value = "postgres://stats_dev:stats_dev@localhost:55432/baldosa_dev", force = false }

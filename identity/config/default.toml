@@ -174,6 +174,17 @@ service_secret = ""
 # mosaic's devices show the owner's tasks (todos/docs/todos.md §8, ADR-0059).
 device_permissions = ["todos.device.*"]
 
+# Scribe (scribe/docs/scribe.md): a device sends what it hears, the web shows what was said.
+[apps.scribe]
+name = "Scribe"
+path_prefix = "/scribe"
+sign_in_methods = ["google", "email", "dev"]
+skip_chooser = false
+redirect_uris = []
+# Empty: Scribe does not call the internal API.
+service_secret = ""
+device_permissions = ["scribe.device.*"]
+
 [apps.cms]
 name = "baldosa.app"
 path_prefix = "/c"
@@ -315,6 +326,11 @@ permissions = ["mosaic.admin.*"]
 [roles."stats.admin"]
 description = "How it's going: the numbers of the wall (counts only)."
 permissions = ["stats.admin.*"]
+
+# Not part of `member`: listening costs a processor, and people around the device have to agree to it.
+[roles.scribe]
+description = "Scribe: a device writes down what is said around it."
+permissions = ["scribe.*"]
 
 [roles."bus.admin"]
 description = "The bus of every app: messages, deliveries, timelines; replay, skip, pause, run schedules."

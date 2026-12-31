@@ -18,7 +18,7 @@ folder="$(cd "${3:?usage: ship.sh <host> <id> <folder>}" && pwd)"
 platform_url="${PLATFORM_URL:-https://baldosa.app}"
 cdn_url=https://cdn.baldosa.app
 # landing first: the other web apps link to its pages and icons.
-webs="landing tiles-web todos-web cms-web store-web admin-web mosaic-web"
+webs="landing tiles-web todos-web cms-web store-web admin-web mosaic-web scribe-web"
 
 export COPYFILE_DISABLE=1 # macOS tar: no AppleDouble files or xattrs in the tarballs
 
@@ -68,7 +68,7 @@ REMOTE
 
 log "public check"
 # The sites and the apps production has always served; `deploy.sh smoke` above checked every served app.
-paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /store/api/healthz /store/ /mosaic/api/healthz /mosaic/ /stats/api/healthz / /apps/ /sw.js"
+paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /store/api/healthz /store/ /mosaic/api/healthz /mosaic/ /scribe/ /stats/api/healthz / /apps/ /sw.js"
 for p in $paths; do
     type="$(curl -fsS -o /dev/null -w '%{content_type}' "$platform_url$p")" || die "$platform_url$p failed"
     [[ "$p" != */api/* || "$type" != text/html* ]] || die "$platform_url$p answers with a web page, not the API"

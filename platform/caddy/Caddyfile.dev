@@ -58,6 +58,13 @@ http://localhost:8000 {
 			reverse_proxy host.docker.internal:5178
 		}
 
+		# Scribe (scribe/docs/scribe.md).
+		import authed_api /scribe/api scribe host.docker.internal:8082 host.docker.internal:8094
+		redir /scribe /scribe/ 308
+		handle /scribe/* {
+			reverse_proxy host.docker.internal:5181
+		}
+
 		import authed_api /c/api cms host.docker.internal:8082 host.docker.internal:8084
 		redir /c /c/ 308
 		handle /c/* {
@@ -120,6 +127,10 @@ http://:8000 {
 	# The owner's tasks (todos/docs/todos.md §8)
 	handle /todos/api/v1/device/* {
 		import authed_api /todos/api todos host.docker.internal:8082 host.docker.internal:8083
+	}
+	# What it hears (scribe/docs/scribe.md)
+	handle /scribe/api/v1/device/* {
+		import authed_api /scribe/api scribe host.docker.internal:8082 host.docker.internal:8094
 	}
 	# The public bucket (mosaic's [public] device_cdn), with the apps it downloads
 	handle_path /cdn/* {

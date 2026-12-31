@@ -264,6 +264,7 @@ see them.
 | `toggle.help`, `.on_change` | 1.8 | Small text under the label; a `submit` that runs as soon as it is switched, with the new value | the props are ignored |
 | `meter` | 1.9 | How strong something is right now, such as a voice: `value` out of `max` (default 100) as a row of columns that rise together, highest in the middle; required `label` (accessible name, not shown), `tone` | a `progress` bar |
 | `transcript` | 1.9 | What was said, oldest first: `lines[{text, at}]` with `at` (RFC 3339) shown as the time of day, `open` (words that may still change, quieter), `empty` (shown while there is nothing), required `label`. Each line runs in the direction of its own script | one `text` with the lines below each other |
+| A `datetime` value's style `time` | 1.9 | The time of day alone ("14:05") | the date and the time |
 
 **`progress` rules.** A `value` above `max` is drawn as full. A `ring` is a circle that fills clockwise from the
 top, with the `label` large in its middle and the `caption` small under it, inside the ring; a `bar` is

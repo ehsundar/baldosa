@@ -71,6 +71,7 @@ web cms/web cms-web
 web store/web store-web
 web admin/web admin-web
 web mosaic/web mosaic-web
+web scribe/web scribe-web
 ls -l "$out/releases"
 printf '%s\n' "$id" >"$out/id"
 fi

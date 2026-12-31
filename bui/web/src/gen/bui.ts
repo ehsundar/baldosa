@@ -252,7 +252,7 @@ value: number
 /**
  * How a `datetime` display value is formatted by the client's locale APIs.
  */
-style?: ("date" | "date_time" | "relative")
+style?: ("date" | "date_time" | "relative" | "time")
 type: "datetime"
 value: string
 } | {

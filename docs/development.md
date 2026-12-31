@@ -90,6 +90,7 @@ One repository for everything on `baldosa.app` ([ADR-0019](adr/0019-native-proce
 │   ├── apps/, contracts/            # the device's apps as BUI packages; what its system offers them
 │   ├── web/                         # createApp from @ehsandar/bui (served under /mosaic/)
 │   └── device/                      # own toolchain, not part of just check. ESP-IDF firmware: os/, components/, apps/ and ./dev (`just device …`)
+├── scribe/{server,web,tinyasr}      # crate `scribe`: sound in, text out (scribe/docs/scribe.md)
 ├── stats/server/                    # crate `stats`: events in, counts out (stats/docs/stats.md)
 ├── landing/                         # the landing page (static)
 └── .github/workflows/

@@ -1,0 +1,38 @@
+[package]
+name = "scribe"
+description = "Scribe (ADR-0073): a device sends what it hears, the server writes it down and keeps only the text (run by the `baldosa` binary)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bui.workspace = true
+bui-server.workspace = true
+bus.workspace = true
+kit.workspace = true
+tinyasr = { path = "../tinyasr" }
+
+anyhow.workspace = true
+axum.workspace = true
+clap.workspace = true
+figment.workspace = true
+flate2 = "1"
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+tower-http.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true

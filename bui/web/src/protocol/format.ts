@@ -56,7 +56,7 @@ export function formatCoins(amount: number, coin: CoinTokens, signed = false): F
   return { text: `${sign}${abs} ${name}`, label: `${spoken}${abs} ${name}` };
 }
 
-export type DateStyle = 'date' | 'date_time' | 'relative';
+export type DateStyle = 'date' | 'date_time' | 'relative' | 'time';
 
 const RELATIVE_UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 365 * 24 * 3600],
@@ -72,6 +72,7 @@ const RELATIVE_UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
 export function formatDateTime(value: string, style: DateStyle, now: number = Date.now()): string {
   const ms = Date.parse(value);
   if (Number.isNaN(ms)) return value;
+  if (style === 'time') return formatTime(value);
   if (style === 'relative') {
     const diffSecs = Math.round((ms - now) / 1000);
     const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' });

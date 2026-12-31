@@ -569,6 +569,7 @@ dependencies = [
  "kit",
  "messaging",
  "mosaic",
+ "scribe",
  "serde",
  "stats",
  "store",
@@ -3231,6 +3232,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "scribe"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "bui",
+ "bui-server",
+ "bus",
+ "clap",
+ "figment",
+ "flate2",
+ "http-body-util",
+ "kit",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tinyasr",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4021,6 +4051,10 @@ dependencies = [
  "bytemuck",
  "strict-num",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"

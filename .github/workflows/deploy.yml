@@ -116,6 +116,7 @@ jobs:
           - { name: store-web, dir: store/web }
           - { name: admin-web, dir: admin/web }
           - { name: mosaic-web, dir: mosaic/web }
+          - { name: scribe-web, dir: scribe/web }
     defaults:
       run:
         working-directory: ${{ matrix.dir }}

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT array_agg(conversation_id ORDER BY id) AS \"ids!\" FROM lines",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ids!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "defa09ddc1451ed4e692dbbe6e36c6e10fa381dc7dd14ef0f554fb9d1a5ce700"
+}

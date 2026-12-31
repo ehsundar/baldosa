@@ -1518,6 +1518,11 @@
           "const": "relative",
           "description": "Relative to now, e.g. \"in 3 days\", \"2 hours ago\".",
           "type": "string"
+        },
+        {
+          "const": "time",
+          "description": "BUI 1.9: the time of day, e.g. \"14:05\". Older clients show the date as well.",
+          "type": "string"
         }
       ]
     },

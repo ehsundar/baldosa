@@ -19,7 +19,7 @@
 #                                   failed check points `current` back and restarts again
 #   deploy.sh release <web> <id> <tarball>
 #                                   the same for a static site (tiles-web, todos-web, cms-web,
-#                                   store-web, admin-web, mosaic-web, landing)
+#                                   store-web, admin-web, mosaic-web, scribe-web, landing)
 #   deploy.sh rollback <baldosa|web> point `current` at the previous release and restart
 #   deploy.sh messaging-link        fill in the secrets messaging shares with identity (and its
 #                                   unsubscribe secret) where missing; never changes a value that is set
@@ -87,8 +87,9 @@ release_root() {
         store-web) echo /srv/www/store ;;
         admin-web) echo /srv/www/admin ;;
         mosaic-web) echo /srv/www/mosaic ;;
+        scribe-web) echo /srv/www/scribe ;;
         landing) echo /srv/www/landing ;;
-        *) die "unknown release '$1' (baldosa | tiles-web | todos-web | cms-web | store-web | admin-web | mosaic-web | landing)" ;;
+        *) die "unknown release '$1' (baldosa | tiles-web | todos-web | cms-web | store-web | admin-web | mosaic-web | scribe-web | landing)" ;;
     esac
 }
 
@@ -498,7 +499,7 @@ smoke() {
 
 status() {
     local what root
-    for what in baldosa tiles-web todos-web cms-web store-web admin-web mosaic-web landing; do
+    for what in baldosa tiles-web todos-web cms-web store-web admin-web mosaic-web scribe-web landing; do
         root="$(release_root "$what")"
         printf '%-12s %s\n' "$what" "$(readlink "$root/current" 2>/dev/null || echo '(none)')"
     done

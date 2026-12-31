@@ -58,7 +58,11 @@ export function DisplayValue({
     case 'coins':
       return <Coins amount={num(value.value)} theme={theme} signed={signedCoins} />;
     case 'datetime': {
-      const style = enumOr(value.style, ['date', 'date_time', 'relative'] as const, 'date_time');
+      const style = enumOr(
+        value.style,
+        ['date', 'date_time', 'relative', 'time'] as const,
+        'date_time',
+      );
       return <time dateTime={str(value.value)}>{formatDateTime(str(value.value), style)}</time>;
     }
     case 'colour': {

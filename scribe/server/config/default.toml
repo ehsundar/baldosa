@@ -1,0 +1,92 @@
+# Scribe's configuration: defaults for local development (scribe/docs/scribe.md).
+#
+# Layers, later wins (kit/docs/app-template.md §4, ADR-0033):
+#   1. this file (compiled into the binary, so it is always complete)
+#   2. the top-level `environment` of the configuration
+#   3. the [scribe] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
+#   4. environment variables BALDOSA_SCRIBE__<SECTION>__<KEY> (double underscore between levels)
+#
+# Every cap lives under [limits]. No magic numbers in code.
+
+# "development" or "production" (usually set once, at the top level of the configuration).
+environment = "development"
+
+[server]
+# Loopback only: the gateway (Caddy) is the way in and adds the identity headers.
+bind = "127.0.0.1:8094"
+
+[database]
+url = "postgres://scribe_dev:scribe_dev@localhost:55432/baldosa_dev"
+max_connections = 5
+acquire_timeout_secs = 5
+migrate_on_start = true
+
+[models]
+# Where the speech models are; `baldosa scribe models` puts them there. Without them the app runs, but a device hears
+# that it cannot listen.
+dir = "scribe/models"
+# A fixed version of https://huggingface.co/TelegramMessenger/TinyASR; the binary knows the files' checksums.
+source = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models"
+
+[listening]
+# What it starts with. After that it stays with the language it heard last.
+language = "en"
+# Another language is believed when it is this many times as likely as the present one...
+switch_ratio = 4.0
+# ...after so many seconds of a sentence, and once more.
+switch_after_secs = [2, 4]
+# How many ways of reading a sentence are followed at once; 1 is the fastest.
+beam = 4
+# A silence this long starts a new conversation.
+conversation_gap_secs = 300
+# Without sound for this long, the models leave the memory (about 130 MB).
+idle_secs = 120
+
+[bus]
+# Scribe's part of the bus (bus/docs/bus.md): its subscriptions run inside `serve`.
+workers              = 1
+beat_ms              = 1_000
+lease_secs           = 60
+handler_timeout_secs = 30
+batch_size           = 100
+retry_base_ms        = 5_000
+retry_max_ms         = 3_600_000
+max_attempts         = 25
+
+[limits.listening]
+# People whose devices are listened to at the same time: each needs a processor.
+at_once = 1
+# One piece of sound: 3 seconds.
+piece_bytes = 66_150
+# Nobody may wait longer than this for the words of one piece.
+answer_secs = 12
+
+[limits.screens]
+# Days on the first screen and on each older one.
+days = 14
+# Lines of a conversation on one screen.
+lines = 200
+# Lines a search shows.
+results = 100
+# Characters of a search, and of a conversation's first words in a list.
+search_chars = 100
+preview_chars = 120
+
+[limits.models]
+# One model file, unpacked.
+file_bytes = 100_000_000
+download_secs = 300
+
+[limits.api]
+# Largest request body, in bytes; a piece of sound has its own limit above.
+body_bytes = 16384
+# Largest BUI screen document, in bytes (bui/docs/server-driven-ui.md §15).
+bui_screen_bytes = 200000
+
+[limits.bus]
+# Largest message payload and headers, in bytes of JSON.
+payload_bytes = 65_536
+headers_bytes = 4_096
+name_bytes    = 200
+key_bytes     = 500
+error_bytes   = 4_000

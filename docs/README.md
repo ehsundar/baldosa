@@ -89,6 +89,12 @@ development guide, the ADRs, the decision log, the status, the board, the histor
 |---|---|
 | [Stats](../stats/docs/stats.md) | What happened in the apps, counted: events from the web in batches, a bus topic per type, what is counted, "How it's going" for admins and a person's own tile |
 
+### Scribe (`scribe/docs/`)
+
+| Doc | Contents |
+|---|---|
+| [Scribe](../scribe/docs/scribe.md) | What is said near a device as live text and a searchable history: the device's API, recognition in English and Persian, the models, the web. The sound is never kept |
+
 ### Media (`media/docs/`)
 
 | Document | What it answers |
@@ -212,6 +218,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0070](adr/0070-deleting-an-account.md) | People change their name and delete their account themselves; every app forgets them from one event; the ledger stays | Accepted |
 | [0071](adr/0071-link-previews-from-the-server.md) | A link to a tile shows its picture in messages: the gateway sends preview programs to a head-only page | Accepted |
 | [0072](adr/0072-admin-screens-lead-to-other-apps.md) | An admin screen can show and lead to another app's: `/admin/~<app>/…`, asked of that app with its own permissions; "Today" is made of them | Accepted |
+| [0073](adr/0073-scribe-keeps-text-never-sound.md) | Scribe: a device listens, TinyASR in our own process writes down what is said, and the sound is only ever in memory | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md).

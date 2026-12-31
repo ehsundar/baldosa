@@ -60,6 +60,18 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["-C", "mosaic/web", "dev"],
       "port": 5178
+    },
+    {
+      "name": "scribe",
+      "runtimeExecutable": "just",
+      "runtimeArgs": ["serve", "identity", "mosaic", "scribe", "bus"],
+      "port": 8094
+    },
+    {
+      "name": "scribe-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["-C", "scribe/web", "dev"],
+      "port": 5181
     }
   ]
 }

@@ -18,7 +18,7 @@
 # uses its own container, over TCP, with passwords (dev-local.sh).
 set -euo pipefail
 
-apps="identity tiles todos cms store messaging mosaic stats"
+apps="identity tiles todos cms store messaging mosaic stats scribe"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --apps) apps="${2:?--apps needs a list}"; shift 2 ;;
