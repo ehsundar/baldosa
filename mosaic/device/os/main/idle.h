@@ -11,6 +11,7 @@ typedef struct {
     uint32_t ask_after_ms, answer_ms;
     bool asked;
     uint32_t asked_ago_ms;
+    uint32_t free_ms; // since it was last needed
 } idle_t;
 
 // Call regularly. `unused_ms`: since the last touch, button or notification. `elapsed_ms`: since the last call. `needed`:

@@ -6,10 +6,14 @@ idle_step_t idle_update(idle_t *idle, bool needed, uint32_t unused_ms, uint32_t 
 {
     if (needed) {
         idle->asked = false;
+        idle->free_ms = 0;
         return IDLE_WAIT;
     }
     if (!idle->asked) {
-        if (unused_ms < idle->ask_after_ms) {
+        if (idle->free_ms < idle->ask_after_ms) { // no further, or it would start again at 0 after 49 days
+            idle->free_ms += elapsed_ms;
+        }
+        if (unused_ms < idle->ask_after_ms || idle->free_ms < idle->ask_after_ms) {
             return IDLE_WAIT;
         }
         idle->asked = true;

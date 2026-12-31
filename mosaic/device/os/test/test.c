@@ -199,9 +199,12 @@ static int check_pieces(void)
 
 static int check_idle(void)
 {
-    idle_t idle = {.ask_after_ms = 600000, .answer_ms = 60000};
+    idle_t idle = {.ask_after_ms = 600000, .answer_ms = 60000, .free_ms = 600000};
     CHECK(idle_update(&idle, false, 599000, 1000) == IDLE_WAIT);
     CHECK(idle_update(&idle, true, 900000, 1000) == IDLE_WAIT); // Always on, a cable, a timer
+    for (int s = 1; s < 600; s++) { // the ten minutes begin when the cable is pulled out
+        CHECK(idle_update(&idle, false, 900000 + s * 1000, 1000) == IDLE_WAIT);
+    }
     CHECK(idle_update(&idle, false, 600000, 1000) == IDLE_ASK);
     for (int s = 1; s < 60; s++) {
         CHECK(idle_update(&idle, false, s * 1000, 1000) == IDLE_WAIT);

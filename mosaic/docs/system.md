@@ -53,7 +53,7 @@ See [modules.md](modules.md) for everything around it. Apps made of BUI screens 
 [`power.c`](../device/os/main/power.c) saves the battery when nobody uses the device. After 10 minutes without a touch, a button or a notification it lights the screen, beeps and asks **Stay on?**
 Any touch, button, notification or cable is a yes, and the question goes. Without an answer within a minute it goes to the home screen, so that apps save, and switches off. The middle button starts it again.
 
-It does not ask while it has something to do: a timer or an alarm, listening, words that Scribe still has to get (for up to half an hour), a recording, an update that is downloading or has to prove itself, or an app that keeps the screen on. Nor with a cable, without a battery, or with **Always on**.
+It does not ask while it has something to do: a timer or an alarm, listening, words that Scribe still has to get (for up to half an hour), a recording, an update that is downloading or has to prove itself, or an app that keeps the screen on. Nor with a cable, without a battery, or with **Always on**; the 10 minutes begin when that ends.
 That setting is off until somebody switches it on. A card on the screen does not keep it on: those from the server come again, the end of a timer does not. When to ask is decided in [`idle.c`](../device/os/main/idle.c), checked by `./dev test os`.
 
 `./dev send "idle 5"` asks after 5 seconds, also with a cable; `"idle"` goes back to normal.
