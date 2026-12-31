@@ -815,6 +815,31 @@ fn components() -> Vec<Fixture> {
         )
         .since("1.6"),
         fx(
+            "component.meter",
+            "BUI 1.9. A row of columns, highest in the middle, a good half of their full height. Its name \
+             for screen readers is \"How loud it is\". Clients without 1.9 get a bar at 60 %.",
+            screen("component.meter", "meter").body(ui![meter("How loud it is", 60)]),
+        )
+        .since("1.9"),
+        fx(
+            "component.transcript",
+            "BUI 1.9. An English line, a Persian line that runs from right to left, and after them, quieter, the \
+             words \"and then we\". Each of the two lines has its time of day. Below it an empty transcript that \
+             says \"Nothing was said yet.\" Clients without 1.9 get the same words as plain text.",
+            screen("component.transcript", "transcript").body(ui![
+                transcript(
+                    "What was said",
+                    [
+                        ("2026-12-31T09:05:00Z".to_owned(), "Good morning. Shall we start?".to_owned()),
+                        ("2026-12-31T09:05:04Z".to_owned(), "سلام، بله، شروع کنیم.".to_owned()),
+                    ],
+                )
+                .open("and then we"),
+                transcript("What was said today", []).empty("Nothing was said yet."),
+            ]),
+        )
+        .since("1.9"),
+        fx(
             "component.choice_shows",
             "BUI 1.7. Two choices. \"Which picture\": two square pictures, the first chosen. \"How long\": 7 and 14 days, 7 \
              chosen, and under them seven brighter squares and the button \"Add 7 days\"; choosing 14 days changes both. \

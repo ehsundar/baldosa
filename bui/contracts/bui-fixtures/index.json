@@ -291,6 +291,22 @@
     },
     {
       "conforms": true,
+      "description": "BUI 1.9. A row of columns, highest in the middle, a good half of their full height. Its name for screen readers is \"How loud it is\". Clients without 1.9 get a bar at 60 %.",
+      "file": "component.meter.json",
+      "kind": "screen",
+      "name": "component.meter",
+      "since": "1.9"
+    },
+    {
+      "conforms": true,
+      "description": "BUI 1.9. An English line, a Persian line that runs from right to left, and after them, quieter, the words \"and then we\". Each of the two lines has its time of day. Below it an empty transcript that says \"Nothing was said yet.\" Clients without 1.9 get the same words as plain text.",
+      "file": "component.transcript.json",
+      "kind": "screen",
+      "name": "component.transcript",
+      "since": "1.9"
+    },
+    {
+      "conforms": true,
       "description": "BUI 1.7. Two choices. \"Which picture\": two square pictures, the first chosen. \"How long\": 7 and 14 days, 7 chosen, and under them seven brighter squares and the button \"Add 7 days\"; choosing 14 days changes both. Clients without 1.7 get a menu, the lengths and a button \"Continue\".",
       "file": "component.choice_shows.json",
       "kind": "screen",

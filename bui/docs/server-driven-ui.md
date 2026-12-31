@@ -241,7 +241,7 @@ documented prop schema like any component. **Every island usage must declare a `
 core components (no nested `native`). Input islands (`image_upload`, `colour_picker`, `editor`) must sit inside a form;
 their fallback may be a `hidden` input that keeps the current value.
 
-#### Later additions (BUI 1.1 to 1.8)
+#### Later additions (BUI 1.1 to 1.9)
 
 Additions are not core: the server rewrites them for older clients (`Screen::for_client`), so they never
 see them.
@@ -262,6 +262,8 @@ see them.
 | `card.tone`, `row.leading` `image`'s `large` | 1.7 | An edge in a tone around a card that needs somebody; the row's picture larger, for a row that is about it | the props are ignored |
 | `section.folded` | 1.8 | Only the title shows until somebody opens it, for questions and their answers (needs a `title`) | an open section |
 | `toggle.help`, `.on_change` | 1.8 | Small text under the label; a `submit` that runs as soon as it is switched, with the new value | the props are ignored |
+| `meter` | 1.9 | How strong something is right now, such as a voice: `value` out of `max` (default 100) as a row of columns that rise together, highest in the middle; required `label` (accessible name, not shown), `tone` | a `progress` bar |
+| `transcript` | 1.9 | What was said, oldest first: `lines[{text, at}]` with `at` (RFC 3339) shown as the time of day, `open` (words that may still change, quieter), `empty` (shown while there is nothing), required `label`. Each line runs in the direction of its own script | one `text` with the lines below each other |
 
 **`progress` rules.** A `value` above `max` is drawn as full. A `ring` is a circle that fills clockwise from the
 top, with the `label` large in its middle and the `caption` small under it, inside the ring; a `bar` is
@@ -438,7 +440,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 Every request carries:
 
 ```
-Baldosa-UI: 1.8                          # highest BUI version the client implements (the server builds 1.8)
+Baldosa-UI: 1.9                          # highest BUI version the client implements (the server builds 1.9)
 Baldosa-Client: ios/1.4.0 (build 87)     # platform/app version
 Baldosa-Islands: image_upload,colour_picker,tile_preview,sign_in
 ```

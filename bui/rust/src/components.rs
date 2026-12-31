@@ -118,6 +118,14 @@ pub enum Component {
     /// `list`.
     Pictures(Pictures),
 
+    // --- BUI 1.9 ------------------------------------------------------------------------------
+    /// How strong something is right now, such as a voice, as a row of columns. BUI 1.9: older clients
+    /// get a `progress`.
+    Meter(Meter),
+    /// What was said: lines with their times, and the words that may still change. BUI 1.9: older
+    /// clients get a `text`.
+    Transcript(Transcript),
+
     // --- Native islands -----------------------------------------------------------------------
     /// A hand-written native piece with a mandatory core fallback.
     Native(Native),
@@ -162,6 +170,8 @@ impl Component {
             Self::Stats(_) => "stats",
             Self::DayChart(_) => "day_chart",
             Self::Pictures(_) => "pictures",
+            Self::Meter(_) => "meter",
+            Self::Transcript(_) => "transcript",
             Self::Native(_) => "native",
         }
     }
@@ -203,6 +213,8 @@ impl Component {
             Self::Stats(c) => c.id.as_deref(),
             Self::DayChart(c) => c.id.as_deref(),
             Self::Pictures(c) => c.id.as_deref(),
+            Self::Meter(c) => c.id.as_deref(),
+            Self::Transcript(c) => c.id.as_deref(),
             Self::Native(c) => c.id.as_deref(),
         }
     }
@@ -265,6 +277,8 @@ impl Component {
                 | Self::Stats(_)
                 | Self::DayChart(_)
                 | Self::Pictures(_)
+                | Self::Meter(_)
+                | Self::Transcript(_)
         )
     }
 }
@@ -982,6 +996,71 @@ pub struct Pictures {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub items: Vec<Picture>,
+}
+
+// --- BUI 1.9 ----------------------------------------------------------------------------------
+
+/// `meter`: `value` out of `max` as a row of columns that rise together, highest in the middle. For
+/// something that moves, such as a sound; `progress` is for how far along something is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Meter {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// What is measured, in words: the accessible name. Not shown.
+    pub label: String,
+    /// More than `max` is drawn as full.
+    #[serde(default)]
+    pub value: u64,
+    #[serde(default = "Meter::default_max")]
+    #[schemars(range(min = 1))]
+    pub max: u64,
+    /// Colour of the columns; the theme's accent when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tone: Option<Tone>,
+}
+
+impl Meter {
+    fn default_max() -> u64 {
+        100
+    }
+}
+
+impl Default for Meter {
+    fn default() -> Self {
+        Self {
+            id: None,
+            label: String::new(),
+            value: 0,
+            max: Self::default_max(),
+            tone: None,
+        }
+    }
+}
+
+/// One line of a `transcript`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TranscriptLine {
+    pub text: String,
+    /// When it was said (RFC 3339). Shown as the time of day where the reader is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+}
+
+/// `transcript`: what was said, oldest first. Every line runs in the direction of its own script.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Transcript {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The accessible name: "What was said".
+    pub label: String,
+    #[serde(default)]
+    pub lines: Vec<TranscriptLine>,
+    /// Words after the last line that may still change, drawn quieter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<String>,
+    /// Shown instead while there is nothing at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty: Option<String>,
 }
 
 #[cfg(test)]

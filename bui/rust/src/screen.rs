@@ -7,7 +7,7 @@ use crate::{
     capabilities::{BuiVersion, Capabilities},
     components::{
         Align, Button, ButtonStyle, Choice, ChoiceStyle, Component, List, Menu, Pictures, Progress,
-        Row, RowLeading, Spacing, Stack, Text, TextTone, Tone,
+        Row, RowLeading, Spacing, Stack, Text, TextTone, Tone, Transcript,
     },
     values::{Icon, Key},
 };
@@ -151,7 +151,8 @@ impl Screen {
 }
 
 /// Fits a component tree to the client, recursively (§9 rule 2): undeclared islands and, below 1.2,
-/// `embed`s become their fallback, below 1.4 a `progress` and below 1.6 `squares`, `stats` and a `day_chart` become a `text`, below 1.7
+/// `embed`s become their fallback, below 1.4 a `progress` and below 1.6 `squares`, `stats` and a `day_chart` become a `text`, below 1.9 a `meter`
+/// becomes a `progress` and a `transcript` a `text`, below 1.7
 /// `pictures` become a `list` and what an option shows becomes one button under the choice, and BUI 1.1 additions are rewritten for 1.0 clients — a `menu` becomes its items as plain
 /// buttons, a `check` row leading a `check` icon (or nothing). Props added in 1.1 (`row.badges`,
 /// `row.indent`) and new icon names stay: older clients ignore them.
@@ -161,8 +162,18 @@ pub fn adapt(c: &mut Component, caps: &Capabilities) {
     let below_1_4 = !caps.supports(BuiVersion::V1_4);
     let below_1_6 = !caps.supports(BuiVersion::V1_6);
     let below_1_7 = !caps.supports(BuiVersion::V1_7);
+    let below_1_9 = !caps.supports(BuiVersion::V1_9);
     loop {
         let replacement = match c {
+            Component::Meter(m) if below_1_9 => Component::Progress(Progress {
+                id: m.id.clone(),
+                value: m.value,
+                max: m.max,
+                label: Some(m.label.clone()),
+                tone: m.tone,
+                ..Progress::default()
+            }),
+            Component::Transcript(t) if below_1_9 => transcript_as_text(t),
             Component::Native(n) if !caps.has_island(n.island.kind()) => (*n.fallback).clone(),
             Component::Embed(e) if below_1_2 => (*e.fallback).clone(),
             Component::Menu(m) if v1_0 => menu_as_buttons(m),
@@ -200,6 +211,22 @@ pub fn adapt(c: &mut Component, caps: &Capabilities) {
     for child in c.children_mut() {
         adapt(child, caps);
     }
+}
+
+/// Its lines and the open words below each other, without the times.
+fn transcript_as_text(t: &Transcript) -> Component {
+    let said: Vec<&str> = t
+        .lines
+        .iter()
+        .map(|l| l.text.as_str())
+        .chain(t.open.as_deref())
+        .collect();
+    let text = if said.is_empty() {
+        t.empty.clone().unwrap_or_else(|| t.label.clone())
+    } else {
+        said.join("\n")
+    };
+    plain_text(&t.id, text)
 }
 
 /// A button, icon button or link whose action is `print` without a fallback.
@@ -385,6 +412,25 @@ mod tests {
             footer: vec![],
             document: None,
         }
+    }
+
+    #[test]
+    fn meters_and_transcripts_have_plainer_forms_below_1_9() {
+        use crate::build::{meter, transcript};
+        let mut caps = Capabilities::full();
+        caps.version = BuiVersion::V1_8;
+        let mut m = meter("How loud it is", 60).into();
+        adapt(&mut m, &caps);
+        assert!(matches!(&m, Component::Progress(p) if p.value == 60 && p.max == 100));
+        let line = |t: &str| ("2026-12-31T09:05:00Z".to_owned(), t.to_owned());
+        let mut t = transcript("Said", [line("One."), line("Two.")])
+            .open("and")
+            .into();
+        adapt(&mut t, &caps);
+        assert!(matches!(&t, Component::Text(t) if t.text == "One.\nTwo.\nand"));
+        let mut none = transcript("Said", []).empty("Nothing yet.").into();
+        adapt(&mut none, &caps);
+        assert!(matches!(&none, Component::Text(t) if t.text == "Nothing yet."));
     }
 
     #[test]

@@ -295,7 +295,7 @@ component_from!(
     Choice => Choice, Toggle => Toggle, Stepper => Stepper, Hidden => Hidden, Button => Button,
     IconButton => IconButton, Link => Link, Form => Form, Native => Native, Menu => Menu,
     Embed => Embed, Progress => Progress, Squares => Squares, Stats => Stats,
-    DayChart => DayChart, Pictures => Pictures,
+    DayChart => DayChart, Pictures => Pictures, Meter => Meter, Transcript => Transcript,
 );
 
 macro_rules! with_id {
@@ -345,6 +345,8 @@ with_id!(
     Stats,
     DayChart,
     Pictures,
+    Meter,
+    Transcript,
 );
 
 // --- Layout -----------------------------------------------------------------------------------
@@ -1540,6 +1542,44 @@ pub fn day_chart(
             .collect(),
         first: first.into(),
         last: last.into(),
+    }
+}
+
+/// `meter` (BUI 1.9): `value` out of 100; `label` says what is measured.
+pub fn meter(label: impl Into<String>, value: u64) -> Meter {
+    Meter {
+        label: label.into(),
+        value,
+        ..Meter::default()
+    }
+}
+
+/// `transcript` (BUI 1.9): lines as (RFC 3339 time, text), oldest first.
+pub fn transcript(
+    label: impl Into<String>,
+    lines: impl IntoIterator<Item = (String, String)>,
+) -> Transcript {
+    Transcript {
+        label: label.into(),
+        lines: lines
+            .into_iter()
+            .map(|(at, text)| TranscriptLine { text, at: Some(at) })
+            .collect(),
+        ..Transcript::default()
+    }
+}
+
+impl Transcript {
+    /// Words after the last line that may still change.
+    pub fn open(mut self, words: impl Into<String>) -> Self {
+        self.open = Some(words.into());
+        self
+    }
+
+    /// Shown while nothing was said.
+    pub fn empty(mut self, text: impl Into<String>) -> Self {
+        self.empty = Some(text.into());
+        self
     }
 }
 

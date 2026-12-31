@@ -901,6 +901,15 @@ impl<'p> Validator<'p> {
                     self.issue(path, "a day_chart needs 1 to 31 days");
                 }
             }
+            Component::Meter(m) => {
+                self.label(path, &m.label);
+                if m.max == 0 {
+                    self.issue(path, "meter needs max ≥ 1");
+                }
+            }
+            Component::Transcript(t) => {
+                self.label(path, &t.label);
+            }
             Component::Pictures(p) => {
                 for (i, item) in p.items.iter().enumerate() {
                     let at = format!("{path}.items[{i}]");

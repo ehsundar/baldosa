@@ -15,7 +15,9 @@ import {
 } from '../components/ui/empty';
 import { Progress } from '../components/ui/progress';
 import { DaySquares, OutOf, PartOfWhole } from '../components/ui/squares';
+import { Meter } from '../components/ui/meter';
 import { DayChart, Stat } from '../components/ui/stat';
+import { Transcript } from '../components/ui/transcript';
 import { cn } from '../lib/utils';
 import { safeColour } from '../protocol/format';
 import { safeMediaUrl } from '../protocol/media';
@@ -318,6 +320,31 @@ export function DayChartNode({ node }: { node: ComponentOf<'day_chart'> }) {
       first={str(node.first)}
       last={str(node.last)}
       days={days.map((d) => ({ label: str(d.label), value: Math.max(0, num(d.value)) }))}
+    />
+  );
+}
+
+/** `meter` (BUI 1.9). */
+export function MeterNode({ node }: { node: ComponentOf<'meter'> }) {
+  return (
+    <Meter
+      label={str(node.label)}
+      value={num(node.value)}
+      max={typeof node.max === 'number' ? num(node.max) : 100}
+      className={PROGRESS_TONE[enumOr(node.tone, ['accent', ...TONES] as const, 'accent')]}
+    />
+  );
+}
+
+/** `transcript` (BUI 1.9). */
+export function TranscriptNode({ node }: { node: ComponentOf<'transcript'> }) {
+  const lines = Array.isArray(node.lines) ? node.lines.filter(isObject) : [];
+  return (
+    <Transcript
+      label={str(node.label)}
+      lines={lines.map((l) => ({ text: str(l.text), at: str(l.at) }))}
+      open={str(node.open)}
+      empty={str(node.empty)}
     />
   );
 }

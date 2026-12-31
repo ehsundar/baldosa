@@ -12,6 +12,8 @@ import {
   BannerNode,
   CoinAmountNode,
   DayChartNode,
+  MeterNode,
+  TranscriptNode,
   ColourSwatchNode,
   EmptyStateNode,
   ImageNode,
@@ -120,6 +122,10 @@ export function BuiNode({ node }: { node: unknown }): ReactNode {
       return <StatsNode node={c} />;
     case 'day_chart':
       return <DayChartNode node={c} />;
+    case 'meter':
+      return <MeterNode node={c} />;
+    case 'transcript':
+      return <TranscriptNode node={c} />;
     case 'pictures':
       return <PicturesNode node={c} />;
     case 'native': {

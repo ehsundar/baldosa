@@ -1428,6 +1428,34 @@
           "type": "object"
         },
         {
+          "$ref": "#/$defs/Meter",
+          "description": "How strong something is right now, such as a voice, as a row of columns. BUI 1.9: older clients\nget a `progress`.",
+          "properties": {
+            "type": {
+              "const": "meter",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Transcript",
+          "description": "What was said: lines with their times, and the words that may still change. BUI 1.9: older\nclients get a `text`.",
+          "properties": {
+            "type": {
+              "const": "transcript",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
           "$ref": "#/$defs/Native",
           "description": "A hand-written native piece with a mandatory core fallback.",
           "properties": {
@@ -2563,6 +2591,49 @@
       "required": [
         "label",
         "action"
+      ],
+      "type": "object"
+    },
+    "Meter": {
+      "description": "`meter`: `value` out of `max` as a row of columns that rise together, highest in the middle. For\nsomething that moves, such as a sound; `progress` is for how far along something is.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "What is measured, in words: the accessible name. Not shown.",
+          "type": "string"
+        },
+        "max": {
+          "default": 100,
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Colour of the columns; the theme's accent when absent."
+        },
+        "value": {
+          "default": 0,
+          "description": "More than `max` is drawn as full.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label"
       ],
       "type": "object"
     },
@@ -3927,6 +3998,65 @@
         "danger"
       ],
       "type": "string"
+    },
+    "Transcript": {
+      "description": "`transcript`: what was said, oldest first. Every line runs in the direction of its own script.",
+      "properties": {
+        "empty": {
+          "description": "Shown instead while there is nothing at all.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "The accessible name: \"What was said\".",
+          "type": "string"
+        },
+        "lines": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TranscriptLine"
+          },
+          "type": "array"
+        },
+        "open": {
+          "description": "Words after the last line that may still change, drawn quieter.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "type": "object"
+    },
+    "TranscriptLine": {
+      "description": "One line of a `transcript`.",
+      "properties": {
+        "at": {
+          "description": "When it was said (RFC 3339). Shown as the time of day where the reader is.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

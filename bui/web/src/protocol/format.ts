@@ -88,6 +88,13 @@ export function formatDateTime(value: string, style: DateStyle, now: number = Da
   return new Intl.DateTimeFormat(locale(), options).format(new Date(ms));
 }
 
+/** The time of day where the reader is ("09:05"); what is not a time stays as it is. */
+export function formatTime(value: string): string {
+  const ms = Date.parse(value);
+  if (Number.isNaN(ms)) return value;
+  return new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(ms);
+}
+
 /** Up to two initials from a display name ("Ana Pérez" → "AP"). */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/u).filter(Boolean);

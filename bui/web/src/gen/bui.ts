@@ -78,6 +78,10 @@ type: "stats"
 type: "day_chart"
 }) | (Pictures & {
 type: "pictures"
+}) | (Meter & {
+type: "meter"
+}) | (Transcript & {
+type: "transcript"
 }) | (Native & {
 type: "native"
 }))
@@ -1073,6 +1077,10 @@ type: "stats"
 type: "day_chart"
 }) | (Pictures & {
 type: "pictures"
+}) | (Meter & {
+type: "meter"
+}) | (Transcript & {
+type: "transcript"
 }) | (Native & {
 type: "native"
 }))
@@ -1198,6 +1206,55 @@ action: Action
  */
 image: string
 title: string
+}
+/**
+ * `meter`: `value` out of `max` as a row of columns that rise together, highest in the middle. For
+ * something that moves, such as a sound; `progress` is for how far along something is.
+ */
+export interface Meter {
+id?: (string | null)
+/**
+ * What is measured, in words: the accessible name. Not shown.
+ */
+label: string
+max?: number
+/**
+ * Colour of the columns; the theme's accent when absent.
+ */
+tone?: (Tone | null)
+/**
+ * More than `max` is drawn as full.
+ */
+value?: number
+}
+/**
+ * `transcript`: what was said, oldest first. Every line runs in the direction of its own script.
+ */
+export interface Transcript {
+/**
+ * Shown instead while there is nothing at all.
+ */
+empty?: (string | null)
+id?: (string | null)
+/**
+ * The accessible name: "What was said".
+ */
+label: string
+lines?: TranscriptLine[]
+/**
+ * Words after the last line that may still change, drawn quieter.
+ */
+open?: (string | null)
+}
+/**
+ * One line of a `transcript`.
+ */
+export interface TranscriptLine {
+/**
+ * When it was said (RFC 3339). Shown as the time of day where the reader is.
+ */
+at?: (string | null)
+text: string
 }
 /**
  * Props of `tile_preview`.

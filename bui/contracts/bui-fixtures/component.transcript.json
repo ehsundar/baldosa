@@ -1,0 +1,30 @@
+{
+  "body": [
+    {
+      "label": "What was said",
+      "lines": [
+        {
+          "at": "2026-12-31T09:05:00Z",
+          "text": "Good morning. Shall we start?"
+        },
+        {
+          "at": "2026-12-31T09:05:04Z",
+          "text": "سلام، بله، شروع کنیم."
+        }
+      ],
+      "open": "and then we",
+      "type": "transcript"
+    },
+    {
+      "empty": "Nothing was said yet.",
+      "label": "What was said today",
+      "lines": [],
+      "type": "transcript"
+    }
+  ],
+  "bui": "1.8",
+  "id": "component.transcript",
+  "presentation": "push",
+  "route": "/dev/gallery/component.transcript",
+  "title": "transcript"
+}

@@ -117,6 +117,25 @@ describe('content', () => {
     expect(screen.getByText('Tue 17 March: 0')).toBeTruthy();
   });
 
+  it('draws a meter, and a transcript in the direction of each line', () => {
+    show(screenFixture('component.meter'));
+    const meter = screen.getByRole('meter', { name: 'How loud it is' });
+    expect(meter.getAttribute('aria-valuenow')).toBe('60');
+    const heights = [...meter.querySelectorAll<HTMLElement>('[data-column]')].map((x) =>
+      parseFloat(x.style.height),
+    );
+    expect(heights).toHaveLength(21);
+    expect(Math.max(...heights)).toBe(heights[10]);
+    expect(heights[10]).toBe(60);
+
+    show(screenFixture('component.transcript'));
+    const said = screen.getByRole('list', { name: 'What was said' });
+    expect(said.querySelectorAll('time')).toHaveLength(2);
+    expect(screen.getByText('سلام، بله، شروع کنیم.').getAttribute('dir')).toBe('auto');
+    expect(screen.getByText('and then we').className).toContain('text-muted-foreground');
+    expect(screen.getByText('Nothing was said yet.')).toBeTruthy();
+  });
+
   it('shows what the chosen option would do, and does it', async () => {
     show(screenFixture('component.choice_shows'));
     expect(screen.getByRole('radio', { name: 'Pots' }).getAttribute('aria-checked')).toBe('true');
