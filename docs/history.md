@@ -6,6 +6,12 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## mosaic on its battery — 2026-12-31 (v0.1.36)
+
+With **Always on** the screen dims but never goes off, in every app; before, it only counted while an app asked for it. Without it, a device on its battery that nobody uses for 10 minutes
+beeps, asks "Stay on?" and switches itself off a minute later. Always on is now off until somebody switches it on. The home screen shows the battery next to the time, and screenshots have the
+screen's real corners, measured from a photo. Tried on the board with a cable and a shortened wait. Not checked: the real ten minutes on the battery, how loud the beep is.
+
 ## Scribe: what is said at the desk, as text — 2026-12-31 (v0.1.35)
 
 A new app: mosaic listens at the desk, shows what is said live in English and Persian, and the web has it by day, to read and search. The sound is never kept
