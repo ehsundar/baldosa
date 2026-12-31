@@ -24,7 +24,7 @@ import serial
 from logs import CRASH_MARKERS
 
 
-CORNER = 100  # pixels, a cautious guess of what the rounded glass covers
+CORNER = 70  # pixels: the radius of the visible screen, measured from a photo (docs/hardware.md)
 
 
 def covered(x, y, width, height):
