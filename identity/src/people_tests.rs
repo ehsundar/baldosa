@@ -611,6 +611,28 @@ async fn devices_may_do_little_in_other_apps(db: PgPool) {
     ] {
         assert_eq!(verify(app, uri).await.0, StatusCode::UNAUTHORIZED, "{uri}");
     }
+    // An app that not everybody has: closed to the device until the person has it, and then open for the device's calls
+    // only. The session itself stays an everyday one.
+    let listen = "/v1/device/sound/x?seq=1";
+    let nothing = (StatusCode::OK, None);
+    let heard = verify("scribe", listen).await;
+    assert_eq!((heard.0, heard.1.filter(|p| !p.is_empty())), nothing);
+    sqlx::query!(
+        "INSERT INTO user_roles (user_id, role, granted_by) VALUES ($1, 'scribe', 'test')",
+        ana
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    h.state.cache.evict_user(ana);
+    assert_eq!(
+        verify("scribe", listen).await,
+        (StatusCode::OK, Some("scribe.device.*".to_owned()))
+    );
+    assert_eq!(
+        verify("scribe", "/v1/ui/screens/scribe").await.0,
+        StatusCode::UNAUTHORIZED
+    );
     // Only what the person may do as well.
     let may = |role: &str| {
         let roles = [role.to_owned()];

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_roles (user_id, role, granted_by) VALUES ($1, 'scribe', 'test')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8dba9c10fb9c7f864949b65913a5e949c2e027b08c65940adcf3bcd73f8a9d11"
+}

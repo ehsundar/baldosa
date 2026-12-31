@@ -477,6 +477,9 @@ pub struct LiveSession {
     pub picture_url: Option<String>,
     /// Platform roles (ADR-0022, ADR-0023), sorted.
     pub roles: Vec<String>,
+    /// All of the person's roles, also in an everyday session. Only for what a device may do in another app, which
+    /// that app's `device_permissions` limit already (ADR-0059).
+    pub person_roles: Vec<String>,
 }
 
 pub struct NewSession<'a> {
@@ -545,7 +548,8 @@ pub async fn live_session_by_id(
                   u.id AS user_id, u.email, u.name, u.picture_url,
                   ARRAY(SELECT r.role FROM user_roles r
                          WHERE r.user_id = u.id AND (NOT s.everyday OR r.role = ANY($2))
-                         ORDER BY r.role) AS "roles!"
+                         ORDER BY r.role) AS "roles!",
+                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS "person_roles!"
              FROM sessions s JOIN users u ON u.id = s.user_id
             WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status = 'active'"#,
         id,

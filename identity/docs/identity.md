@@ -117,7 +117,8 @@ sequenceDiagram
 [ADR-0069](../../docs/adr/0069-sign-in-by-email.md), `identity/src/email.rs`. The method `email` stands beside Google in every app but the admin site
 (`[apps.platform]`), and is switched off as a whole with `email_sign_in = false`. The session it gives is an **everyday** one: only those of the person's roles
 that are among `default_roles` count in it, so an admin who signs in by email is a member until they sign in with Google. Sessions opened with
-`POST /internal/sessions` are everyday ones as well.
+`POST /internal/sessions` are everyday ones as well. What a device may do in *another* app is the one exception: that app's `device_permissions`, for which
+all of the person's roles count, so that a device can use an app that not everybody has (Scribe).
 
 | Request | Does |
 |---|---|

@@ -131,7 +131,7 @@ pub async fn verify(
         Some((s, by)) => {
             let permissions = match by {
                 By::Person => state.config.permissions_for(&s.roles, &q.app),
-                By::Device => state.config.device_permissions_for(&s.roles, &q.app),
+                By::Device => state.config.device_permissions_for(&s.person_roles, &q.app),
             };
             (StatusCode::OK, identity_headers(&s, &permissions)).into_response()
         }

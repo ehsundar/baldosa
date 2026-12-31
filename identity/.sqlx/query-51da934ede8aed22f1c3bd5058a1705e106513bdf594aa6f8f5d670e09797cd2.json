@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id AS session_id, s.kind, s.app_id, s.expires_at, s.last_seen_at,\n                  u.id AS user_id, u.email, u.name, u.picture_url,\n                  ARRAY(SELECT r.role FROM user_roles r\n                         WHERE r.user_id = u.id AND (NOT s.everyday OR r.role = ANY($2))\n                         ORDER BY r.role) AS \"roles!\"\n             FROM sessions s JOIN users u ON u.id = s.user_id\n            WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status = 'active'",
+  "query": "SELECT s.id AS session_id, s.kind, s.app_id, s.expires_at, s.last_seen_at,\n                  u.id AS user_id, u.email, u.name, u.picture_url,\n                  ARRAY(SELECT r.role FROM user_roles r\n                         WHERE r.user_id = u.id AND (NOT s.everyday OR r.role = ANY($2))\n                         ORDER BY r.role) AS \"roles!\",\n                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS \"person_roles!\"\n             FROM sessions s JOIN users u ON u.id = s.user_id\n            WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status = 'active'",
   "describe": {
     "columns": [
       {
@@ -107,6 +107,12 @@
         "name": "roles!",
         "type_info": "TextArray",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "person_roles!",
+        "type_info": "TextArray",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -125,8 +131,9 @@
       false,
       true,
       true,
+      null,
       null
     ]
   },
-  "hash": "2a868baff56382e159281c87ea7e19a9e3faaa55fbd87081b4cc6f9d9fc0f787"
+  "hash": "51da934ede8aed22f1c3bd5058a1705e106513bdf594aa6f8f5d670e09797cd2"
 }
