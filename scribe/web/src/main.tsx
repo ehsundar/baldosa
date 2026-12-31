@@ -15,7 +15,7 @@ createApp({
   apiBaseUrl: '/scribe/api',
   version: __SCRIBE_VERSION__,
   nav: [
-    { label: 'Said', route: '/scribe', icon: 'history' },
+    { label: 'Sessions', route: '/scribe', icon: 'history' },
     { label: 'Search', route: '/scribe/search', icon: 'search' },
   ],
 });

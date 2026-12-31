@@ -113,7 +113,7 @@ internal_url = "http://127.0.0.1:8082"
 [mosaic.database]
 url = "postgres://mosaic@localhost/baldosa?host=/var/run/postgresql"
 
-# The app store's bucket (mosaic/docs/apps.md); its keys are in the secrets file (deploy.sh, mosaic_storage).
+# The app store's bucket (mosaic/docs/apps.md); its keys are in the secrets file (deploy.sh, app_storage).
 [mosaic.public]
 cdn_base_url = "https://cdn.baldosa.app"
 device_cdn = "https://cdn.baldosa.app"
@@ -126,7 +126,7 @@ trust_cf_connecting_ip = true
 [stats.database]
 url = "postgres://stats@localhost/baldosa?host=/var/run/postgresql"
 
-# --- scribe: 8094 public (/scribe/api) -------------------------------------------------------------------
+# --- scribe: 8094 public (/scribe/api). The keys of its bucket are in the secrets file (deploy.sh, app_storage) ---
 [scribe.server]
 bind = "127.0.0.1:8094"
 

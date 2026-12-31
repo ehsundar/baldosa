@@ -208,7 +208,8 @@ config() {
     read -ra configured <<<"$list"
     check_roles "${configured[@]}"
     case " $list " in *" mosaic "*) mosaic_link && changed=1 ;; esac
-    grep -q '^\[mosaic\.public\]' "$p/config/production.toml" && mosaic_storage && changed=1
+    grep -q '^\[mosaic\.public\]' "$p/config/production.toml" && app_storage mosaic && changed=1
+    case " $list " in *" scribe "*) app_storage scribe && changed=1 ;; esac
 
     # Gateway: validate the new files together (imports are relative) before they replace the old.
     local staged
@@ -304,16 +305,16 @@ mosaic_link() {
     link_secret mosaic.identity.service_secret identity.apps.mosaic.service_secret mosaic
 }
 
-# mosaic publishes apps into the platform's public bucket (ADR-0050, ADR-0039) with the token tiles has. Run by
-# `config` once [mosaic.public] is in production.toml: a binary from before the app store refuses these keys.
-# Succeeds when it set something.
-mosaic_storage() {
-    local file key value set=1
+# An app that uses the platform's buckets does so with the token tiles has (ADR-0039): mosaic publishes apps in the
+# public one (ADR-0050), scribe keeps recordings in the private one (ADR-0074). Run by `config`; a binary from before
+# the app had `[storage]` refuses these keys. Succeeds when it set something.
+app_storage() {
+    local app="$1" file key value set=1
     file="$(secrets_file)"
     for key in endpoint access_key_id secret_access_key public_bucket private_bucket; do
         value="$(toml_value "$file" "tiles.storage.$key")"
-        [[ -n "$value" ]] || { log "warning: no tiles.storage.$key: mosaic publishes no apps"; continue; }
-        toml_fill "$file" "mosaic.storage.$key" "$value" && { log "mosaic storage: $key set"; set=0; }
+        [[ -n "$value" ]] || { log "warning: no tiles.storage.$key: $app has no bucket"; continue; }
+        toml_fill "$file" "$app.storage.$key" "$value" && { log "$app storage: $key set"; set=0; }
     done
     return "$set"
 }

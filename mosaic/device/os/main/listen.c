@@ -39,6 +39,7 @@ static uint8_t *sending; // one piece, for the job
 
 // Protected by the LVGL lock
 static bool on, job_waits;
+static bool recording; // the server keeps the sound of this session
 static uint32_t retry_at; // tick, or 0
 static uint32_t stopped_at; // tick
 static char owner[ACCOUNT_OWNER_SIZE]; // whose words these are
@@ -157,8 +158,8 @@ static void send_job(void *unused)
             ahead_is_known = true;
         }
         strftime(day, sizeof(day), "%Y-%m-%d", &today);
-        snprintf(path, sizeof(path), PATH "%s?seq=%" PRIu32 "&at=%" PRId64 "&day=%s%s%s", session, piece.seq, piece.at + ahead, day,
-                 piece.fresh ? "&fresh=true" : "", piece.end ? "&end=true" : "");
+        snprintf(path, sizeof(path), PATH "%s?seq=%" PRIu32 "&at=%" PRId64 "&day=%s%s%s%s", session, piece.seq, piece.at + ahead, day,
+                 piece.fresh ? "&fresh=true" : "", piece.end ? "&end=true" : "", recording ? "&record=true" : "");
         box_unlock();
         answer = net_request(&(net_request_t){.method = "POST", .url = path, .body = (const char *)sending,
                                               .body_size = piece.size, .type = "audio/basic", .token = token});
@@ -212,6 +213,38 @@ static void send_job(void *unused)
     free(answer.data);
 }
 
+// Everything is there, and nothing more comes: the session is over. If this does not get through, the server notices by
+// itself after a while.
+static void end_job(void *unused)
+{
+    char path[100], asked_by[ACCOUNT_OWNER_SIZE];
+    box_lock();
+    follow_owner();
+    strlcpy(asked_by, owner, sizeof(asked_by));
+    bool due = memory && !on;
+    snprintf(path, sizeof(path), PATH "%s/end", session);
+    box_unlock();
+    net_answer_t answer = {0};
+    const char *token = due && !net_join() ? account_token() : NULL;
+    if (token) {
+        answer = net_request(&(net_request_t){.method = "POST", .url = path, .token = token});
+    }
+    if (answer.status == 401) {
+        account_drop_token();
+    }
+    box_lock();
+    job_waits = false;
+    retry_at = on ? 0 : LV_MAX(lv_tick_get(), 1);
+    follow_owner();
+    // A server that does not know this, or refuses it, would not change its mind
+    bool settled = answer.status >= 200 && answer.status < 500 && answer.status != 401 && answer.status != 429;
+    if (settled && !on && strcmp(asked_by, owner) == 0) { // else somebody has started again, and it goes on
+        let_go();
+    }
+    box_unlock();
+    free(answer.data);
+}
+
 static void on_level(lv_timer_t *timer)
 {
     if (on) {
@@ -226,15 +259,20 @@ static void on_check(lv_timer_t *timer)
 {
     follow_owner();
     lv_obj_set_hidden(dot, !on);
+    lv_obj_set_width(dot, recording ? 2 * DOT : DOT);
     if (memory == NULL || job_waits) {
         return;
     }
     lock();
     bool all_sent = pieces_all_sent(&pieces);
+    bool any = pieces.last_seq > 0;
     unlock();
-    if (all_sent && !on) {
-        let_go();
-    } else if (!all_sent && (retry_at == 0 || lv_tick_elaps(retry_at) > RETRY_MS)) {
+    bool may_try = retry_at == 0 || lv_tick_elaps(retry_at) > RETRY_MS;
+    if (all_sent && !on && (!any || lv_tick_elaps(stopped_at) > BUSY_MS)) {
+        let_go(); // the server never heard of it, or will notice by itself
+    } else if (all_sent && !on && may_try) {
+        job_waits = net_start(end_job, NULL);
+    } else if (!all_sent && may_try) {
         job_waits = net_start(send_job, NULL);
     }
 }
@@ -251,16 +289,19 @@ static void name_session(void)
              b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
 }
 
-const char *listen_start(void)
+const char *listen_start(bool record)
 {
     if (on) {
-        return NULL;
+        return record == recording ? NULL : "It is listening already. Stop it first.";
     }
     if (!account_owner()[0]) {
         return "Pair this device first.";
     }
     if (!wifi_is_set_up()) {
         return "Connect to Wi-Fi first.";
+    }
+    if (memory && record != recording) {
+        return "The last session is still on its way to the server. Try again in a moment.";
     }
     if (memory == NULL) { // else the last one is still being sent, and goes on
         size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
@@ -270,6 +311,7 @@ const char *listen_start(void)
             return "There is not enough memory. Restart the device.";
         }
         name_session();
+        recording = record;
         ahead_is_known = false;
         stuck = 0;
         stuck_at = 0;
@@ -320,6 +362,7 @@ cJSON *listen_describe(void)
 {
     cJSON *listen = cJSON_CreateObject();
     cJSON_AddBoolToObject(listen, "on", on);
+    cJSON_AddBoolToObject(listen, "recording", on && recording);
     cJSON_AddStringToObject(listen, "problem", problem);
     cJSON_AddItemToObject(listen, "level", cJSON_Duplicate(level, false));
     cJSON_AddItemToObject(listen, "open", cJSON_Duplicate(words, false));
@@ -330,7 +373,7 @@ cJSON *listen_describe(void)
 void listen_print(void)
 {
     lock();
-    printf("listening %s, %d pieces wait (%d sent, room for %d), last %" PRIu32 "%s, quiet is %.1f dB. %s\n", on ? "on" : "off",
+    printf("listening %s%s, %d pieces wait (%d sent, room for %d), last %" PRIu32 "%s, quiet is %.1f dB. %s\n", on ? "on" : "off", on && recording ? " with sound" : "",
            memory ? pieces.count : 0, memory ? pieces.sent : 0, memory ? pieces.room : 0, memory ? pieces.last_seq : 0,
            memory && pieces.lost ? ", some were lost" : "", memory ? pieces.floor : 0.0f, problem);
     unlock();
@@ -338,7 +381,8 @@ void listen_print(void)
 
 static void on_command(const char *what)
 {
-    const char *refused = strcmp(what, "on") == 0 ? listen_start() : NULL;
+    bool record = strcmp(what, "record") == 0;
+    const char *refused = record || strcmp(what, "on") == 0 ? listen_start(record) : NULL;
     if (strcmp(what, "off") == 0) {
         listen_stop();
     }

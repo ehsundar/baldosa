@@ -5,12 +5,12 @@ use bui::{ActionResult, FormValue, Params, Presentation, Tone, build::*};
 
 use crate::{
     error::ApiError,
-    repo,
     screens::{self, iso},
+    sessions,
     ui::Ctx,
 };
 
-pub const ACTIONS: [&str; 3] = ["search", "conversation.delete", "day.delete"];
+pub const ACTIONS: [&str; 3] = ["search", "session.delete", "day.delete"];
 
 fn text<'p>(p: &'p Params, key: &str) -> Result<&'p str, ApiError> {
     match p.get(key) {
@@ -20,7 +20,7 @@ fn text<'p>(p: &'p Params, key: &str) -> Result<&'p str, ApiError> {
 }
 
 pub async fn run(ctx: &Ctx, action_id: &str, p: &Params) -> Result<ActionResult, ApiError> {
-    let (db, user) = (&ctx.state.db, ctx.viewer.user_id);
+    let user = ctx.viewer.user_id;
     let deleted = || {
         ActionResult::ok()
             .invalidate([screens::key()])
@@ -36,15 +36,15 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: &Params) -> Result<ActionResult,
             };
             Ok(ActionResult::ok().then(Action::navigate_as(route, Presentation::Replace)))
         }
-        "conversation.delete" => {
+        "session.delete" => {
             let id = text(p, "id")?.parse().map_err(|_| ApiError::NotFound)?;
-            repo::delete_conversation(db, user, id).await?;
+            sessions::delete(&ctx.state, user, Some(id), None).await?;
             // From its own page: back to the list
             Ok(deleted().then(Action::dismiss()))
         }
         "day.delete" => {
             let day = iso(text(p, "day")?).ok_or(ApiError::NotFound)?;
-            repo::delete_day(db, user, day).await?;
+            sessions::delete(&ctx.state, user, None, Some(day)).await?;
             Ok(deleted())
         }
         _ => Err(ApiError::NotFound),

@@ -36,6 +36,8 @@ pub struct Config {
     pub database: DatabaseConfig,
     pub models: ModelsConfig,
     pub listening: Listening,
+    pub sessions: Sessions,
+    pub storage: StorageConfig,
     pub bus: bus::Config,
     pub limits: Limits,
 }
@@ -80,14 +82,31 @@ pub struct Listening {
     pub switch_ratio: f32,
     pub switch_after_secs: Vec<u32>,
     pub beam: usize,
-    pub conversation_gap_secs: i64,
     pub idle_secs: u64,
+}
+
+/// `[sessions]`: when a session is over that nobody stopped.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sessions {
+    pub quiet_secs: i64,
+    pub look_secs: u64,
+}
+
+/// `[storage]`: the `media` crate's S3 settings plus the folder of scribe's objects (ADR-0039).
+#[derive(Debug, Clone, Deserialize)]
+pub struct StorageConfig {
+    #[serde(flatten)]
+    pub s3: media::StorageConfig,
+    /// `scribe/`: every key starts with this.
+    pub key_prefix: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
     pub listening: ListeningLimits,
+    pub recordings: RecordingLimits,
     pub screens: ScreenLimits,
     pub models: ModelLimits,
     pub api: ApiLimits,
@@ -105,9 +124,16 @@ pub struct ListeningLimits {
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct RecordingLimits {
+    pub part_bytes: i64,
+    pub person_bytes: i64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ScreenLimits {
     pub days: i64,
-    pub conversations: i64,
+    pub sessions: i64,
     pub lines: i64,
     pub results: i64,
     pub search_chars: usize,
@@ -150,11 +176,29 @@ impl Config {
         if config.limits.listening.piece_bytes < sound::RATE {
             return invalid("limits.listening.piece_bytes must have room for a second of sound");
         }
+        let piece = i64::try_from(config.limits.listening.piece_bytes).unwrap_or(i64::MAX);
+        let r = config.limits.recordings;
+        if r.part_bytes < piece || r.person_bytes < 0 {
+            return invalid("limits.recordings.part_bytes must have room for one piece of sound");
+        }
+        if config.sessions.quiet_secs < 1 || config.sessions.look_secs < 1 {
+            return invalid("every number in [sessions] must be positive");
+        }
+        let prefix = &config.storage.key_prefix;
+        if !prefix.ends_with('/') || prefix.starts_with('/') {
+            return invalid("storage.key_prefix is `name/` (no leading /, a trailing /)");
+        }
         let s = config.limits.screens;
-        if s.days < 1 || s.conversations < 1 || s.lines < 1 || s.results < 1 {
+        if s.days < 1 || s.sessions < 1 || s.lines < 1 || s.results < 1 {
             return invalid("every number in [limits.screens] must be positive");
         }
         Ok(config)
+    }
+
+    /// Whether there is a bucket to keep sound in: in production not before it has real keys.
+    pub fn storage_on(&self) -> bool {
+        self.environment != Environment::Production
+            || self.storage.s3.access_key_id != "baldosa-dev"
     }
 }
 

@@ -1,6 +1,6 @@
 # ADR-0073 · Scribe: a device listens, the server writes it down, and the sound is never kept
 
-- **Status:** Accepted (the owner's direction; the details are this ADR's)
+- **Status:** Accepted (the owner's direction; the details are this ADR's); decision 2 amended by [ADR-0074](0074-sessions-and-the-sound-if-wanted.md)
 - **Date:** 2026-12-31
 - **Builds on:** [ADR-0033](0033-one-binary.md), [ADR-0041](0041-every-queue-is-the-bus.md), [ADR-0056](0056-apps-with-logic-are-written-in-c.md), [ADR-0059](0059-devices-in-other-apps.md)
 

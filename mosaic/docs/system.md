@@ -42,11 +42,14 @@ See [modules.md](modules.md) for everything around it. Apps made of BUI screens 
 - **The level** (`listen.level`) is measured from that quiet, not on the scale of `microphone.level`, where speech across a desk hardly moves.
 - **Pieces of a second** go to Scribe one after the other, as jobs of `net.c`. They stay in PSRAM until the server has written down their words: up to two minutes, fewer if memory is short.
   After that the oldest are lost.
+- **From start to stop is a session,** which [Scribe](../../scribe/docs/scribe.md#4-sessions) keeps as one. After the last piece the device says that it is over, for half an hour if it has to; then the
+  server notices by itself. Starting again before that goes on with the same session; starting in the other way, with or without the sound, has to wait for it.
+- **With the sound** (`"record": true`) the server keeps what it gets, and the red dot is wide. It is chosen at every start.
 - **Another owner, or none,** ends it, and everything of the last one goes: the words on the screen and the sound that waits.
 - **The screen** goes dim instead of off, so that the red dot is seen, unless somebody switches it off with the button.
 - **An update** does not ask for a restart while it listens.
 
-`./dev send "listen on"`, `"listen off"` and `"listen"` start it, stop it, and say how many pieces wait and how quiet it is.
+`./dev send "listen on"`, `"listen record"`, `"listen off"` and `"listen"` start it without and with the sound, stop it, and say how many pieces wait and how quiet it is.
 
 ## Switching off
 

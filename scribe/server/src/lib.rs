@@ -1,6 +1,7 @@
 //! Scribe (scribe/docs/scribe.md, ADR-0073): a paired device sends what it hears ([`listening`]), a thread turns it
-//! into words ([`recogniser`]), and only those are kept ([`repo`]) and shown ([`screens`]). The sound is in the memory
-//! of this process and nowhere else: not in the database, the bucket, the bus or the log.
+//! into words ([`recogniser`]), and those are kept by session ([`sessions`]) and shown ([`screens`]). The sound is only in
+//! the memory of this process, unless the person chose to keep it for this session ([`recordings`], ADR-0074). Neither is
+//! ever on the bus or in the log.
 
 pub mod actions;
 pub mod app;
@@ -8,12 +9,15 @@ pub mod auth;
 pub mod cli;
 pub mod config;
 pub mod error;
+pub mod events;
 pub mod jobs;
 pub mod listening;
 pub mod models;
 pub mod recogniser;
+pub mod recordings;
 pub mod repo;
 pub mod screens;
+pub mod sessions;
 pub mod sound;
 pub mod ui;
 
@@ -83,9 +87,9 @@ impl kit::App for App {
         Ok(())
     }
 
-    /// The bus: forgetting people.
+    /// The bus: sessions that nobody stopped, recordings on their way to the bucket, forgetting people.
     async fn consume(&self, shutdown: kit::Shutdown) -> anyhow::Result<()> {
-        let bus = jobs::build(self.state.db.clone(), &self.state.config)
+        let bus = jobs::build(&self.state)
             .await
             .context("declaring the bus's subscriptions")?;
         bus.run(shutdown.receiver()).await;

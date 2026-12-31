@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sound FROM recording_pieces WHERE recording_id = $1 ORDER BY seq",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sound",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "recording_pieces",
+            "name": "sound"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1cefc99090a5f5a5f5043a305525505437168025548aa43efde3a266c2929ebc"
+}

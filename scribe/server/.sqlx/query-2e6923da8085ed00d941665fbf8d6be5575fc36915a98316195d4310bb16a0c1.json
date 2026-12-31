@@ -1,0 +1,106 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, s.day, s.started_at, s.heard_until, s.with_sound, s.sound_missing,\n                  s.ended_at IS NULL AS \"going_on!\",\n                  coalesce((SELECT left(l.text, $4) FROM lines l WHERE l.session_id = s.id\n                            ORDER BY l.id LIMIT 1), '') AS \"preview!\"\n           FROM sessions s\n           WHERE s.user_id = $1 AND s.day IN\n             (SELECT DISTINCT day FROM sessions\n              WHERE user_id = $1 AND ($2::date IS NULL OR day < $2) ORDER BY day DESC LIMIT $3)\n           ORDER BY s.day DESC, s.started_at LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "day",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "day"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "heard_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "heard_until"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "with_sound",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "with_sound"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "sound_missing",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "sound_missing"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "going_on!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "preview!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Int8",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "2e6923da8085ed00d941665fbf8d6be5575fc36915a98316195d4310bb16a0c1"
+}

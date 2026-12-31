@@ -4,7 +4,7 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-56**
+**Next number: B-58**
 
 ## Doing
 
@@ -13,6 +13,7 @@ _Nothing._
 ## Waiting on the owner
 
 - **B-52** · scribe, mosaic · Scribe listens to production for the first time, then for a whole day; its app is published in the store (admin site, mosaic, Apps) if others should get it
+- **B-56** · scribe, mosaic · a real meeting on the battery, once as text only and once recorded: the two buttons, the wide red dot, stopping, the session on the web and its sound
 - **B-32** · all · friends who joined before v0.1.23 get 30 coins by hand (admin site, Accounts)
 - **B-38** · tiles · once on the live site, in the installed app: sign-in with Google, a picture, pay, wall (the same way works locally in the installed app with the development sign-in, 2026-12-29)
 - **B-48** · all · the words of the rules and privacy page are read (CMS, Pages, `help/rules`): what we keep, 30 days, backups for a year; and Help
@@ -42,6 +43,7 @@ _Nothing._
 
 ## Later
 
+- **B-57** · scribe, messaging · a report by email when a session ends, from `scribe.session.ended`
 - **B-54** · scribe · cleaner sound before the recognition, if the desk is noisy; who spoke; names it should know
 - **B-35** · store, tiles · after the demo: passes and prices are shown again (`store/catalogue.json`, `store.offer_passes`)
 - **B-36** · cms · someone without a name shows as "A member" under their ad; Baldosa shows the email's first part

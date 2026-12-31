@@ -223,7 +223,7 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 
 | Topic | Published by (what) | Subscriptions |
 |---|---|---|
-| `identity.user.created`, `.first_sign_in`, `.updated`, `.suspended`, `.restored`, `.erased` | identity, in the change's transaction, with the person's `profile` ([Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events)); key = user id | `messaging.people-sync`, `tiles.people`, `todos.people`, `cms.people`, `store.people` (each `identity.user.*`; ADR-0037); `stats.people` (`identity.user.*`); `cms.shares-forget-people` (`.erased`) |
+| `identity.user.created`, `.first_sign_in`, `.updated`, `.suspended`, `.restored`, `.erased` | identity, in the change's transaction, with the person's `profile` ([Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events)); key = user id | `messaging.people-sync`, `tiles.people`, `todos.people`, `cms.people`, `store.people` (each `identity.user.*`; ADR-0037); `stats.people` (`identity.user.*`); `cms.shares-forget-people`, `scribe.people-forget` (`.erased`) |
 | `identity.people.erase` | identity's schedule `people-erase` (people who never signed in) | `identity.people-erase` |
 | `tiles.rental.started`, `.renewed`, `.listing_changed`, `.ended`, `.restated` | Baldosa (`tiles::events`); key = the renter | `stats.rentals` (`tiles.rental.*`) |
 | `tiles.listing.hidden`, `.unhidden`, `.reported`; `tiles.report.resolved` | Baldosa (`tiles::events`); key = the listing | none yet (history in the bus admin) |
@@ -251,6 +251,9 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 | `store.messaging.request` | the store asks for receipts | `messaging.requests` |
 | `messaging.message.requested`, `messaging.dispatch.send.<channel>[.bulk]`, `messaging.campaign.started`, `messaging.campaign.page`, `messaging.provider.event` | messaging's own flow ([Messaging §7](../../messaging/docs/messaging.md#7-the-flow-on-the-bus)) | `messaging.message-plan`, `messaging.dispatch-send.*`, `messaging.campaign-*`, `messaging.dispatch-status` |
 | `messaging.device.notify` | messaging, in the transaction of the send: a notification for a person's mosaic devices ([Messaging §5a](../../messaging/docs/messaging.md#5a-the-device-channel)); key = user id | `mosaic.notifications` |
+| `scribe.session.started`, `scribe.session.ended` | scribe, when listening begins and when it is over ([Scribe §4](../../scribe/docs/scribe.md#4-sessions)), never with what was said; key = user id | nobody yet |
+| `scribe.sessions.look` | scribe's schedule: sessions that nobody stopped | `scribe.sessions-look` |
+| `scribe.recording.finished`, `scribe.recordings.deleted` | scribe: a part of a recording to the bucket; the files of a deleted session | `scribe.recordings-store`, `scribe.recordings-delete` |
 | `mosaic.app.uploaded` | mosaic, for every new version an admin can publish ([Apps §8](../../mosaic/docs/apps.md#8-versions-and-publishing)); key = app id | none yet |
 | `mosaic.app.published`, `.withdrawn` | mosaic's store ([Apps](../../mosaic/docs/apps.md)); key = app id | `mosaic.packages`, `mosaic.packages-withdrawn` (write the bucket) |
 | `mosaic.app.installed`, `.uninstalled`, `.updated`; `mosaic.device.registered`, `.started`, `.paired`, `.released`, `.renamed` | mosaic, in the transaction of the change; key = device id | none yet |

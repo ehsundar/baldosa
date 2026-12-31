@@ -1,7 +1,8 @@
 # Scribe
 
-**Summary.** A paired mosaic listens at the desk and shows what is said as live text, in English and Persian. The server keeps the text, by day and
-conversation, to read and search on the web. The sound is never stored anywhere. Decision: [ADR-0073](../../docs/adr/0073-scribe-keeps-text-never-sound.md).
+**Summary.** A paired mosaic listens, at a desk or in the middle of a meeting, and shows what is said as live text, in English and Persian. From start to
+stop is a **session**: the server keeps its text, to read and search on the web, and its sound if the person chose that when they started. Decisions:
+[ADR-0073](../../docs/adr/0073-scribe-keeps-text-never-sound.md), [ADR-0074](../../docs/adr/0074-sessions-and-the-sound-if-wanted.md).
 
 ## 1. The parts
 
@@ -12,14 +13,17 @@ flowchart LR
     R -->|words| L
     L -->|sentences| P[(Postgres)]
     L -->|words, and what can be forgotten| D
-    P --> W[Web: days, conversations, search]
+    L -.->|sound, if wanted| P
+    P -.->|the bus, in parts of 10 minutes| B[(private bucket)]
+    P --> W[Web: days, sessions, search]
+    B -.-> W
 ```
 
 | Part | Where |
 |---|---|
 | Device | The [listening service](../../mosaic/docs/system.md#listening) of mosaic's system and the app [`mosaic/apps/scribe`](../../mosaic/apps/scribe) |
 | Server | [`scribe/server`](../server), schema `scribe`, port 8094, `/scribe/api` |
-| Recognition | [`scribe/tinyasr`](../tinyasr), a copy of [TinyASR](https://github.com/dkaraush/tinyasr) (§4) |
+| Recognition | [`scribe/tinyasr`](../tinyasr), a copy of [TinyASR](https://github.com/dkaraush/tinyasr) (§5) |
 | Web | [`scribe/web`](../web), `/scribe/` |
 
 **Who may.** The role `scribe` (`scribe.*`) or `admin`; it is not part of `member`. A device's token has `scribe.device.*` only, if its owner has it
@@ -37,6 +41,10 @@ second (22 KB). The session is a UUID that the device makes when listening start
 | `day` | The device's calendar day, for the day the conversation is listed under |
 | `fresh` | Nothing the server has in memory goes before this piece |
 | `end` | Silence follows. Silence is not sent |
+| `record` | Keep the sound too. The same for every piece of a session |
+
+`POST /v1/device/sound/{session}/end`, without a body, when somebody has stopped listening and the server has had every piece: the session is over (§4).
+Answered with 204, also if it is over already or nothing was ever heard.
 
 ```json
 { "lines": [{ "at": "2026-12-31T13:22:12.657Z", "text": "We should have it fixed by Thursday.", "lang": "en" }],
@@ -65,14 +73,39 @@ in it. So the first words of a sentence in the other language can look wrong for
 - Two languages in one sentence, or a change without any pause: the first words after it are written in the wrong language.
 - Very short phrases ("yes", "خب") right after a change may stay in the wrong one.
 
-**Conversations.** After `listening.conversation_gap_secs` (5 minutes) without a word, a new one begins.
-
 **Speed.** On a MacBook with an A18 Pro, one processor does 8 to 12 seconds of speech a second, and an answer takes 60 to 280 ms. Silence costs nothing.
 Tried on a board on 2026-12-31: English from a loudspeaker in the same room, live on the screen and right but for one first word. On the production server (Skylake,
 AVX2) one processor does 2.3 seconds of speech a second, with a beam of 4 as with 1, and the slowest second took a second (2026-12-31): the text keeps up, and while people talk
 a bit under half of one of its two processors is busy.
 
-## 4. TinyASR and its models
+## 4. Sessions
+
+A session begins with the first sound after somebody starts listening on the device, and has no name: its day and time say which one it is. It is over when
+
+| `reason` | |
+|---|---|
+| `stopped` | they stop it there, and the device has sent everything |
+| `quiet` | nothing was heard for `sessions.quiet_secs` (30 minutes): the battery is empty, the network is gone. If the device was only waiting in silence, the next word begins another session |
+| `replaced` | the same person starts another one, for example after the device was switched off |
+
+One in which nobody said a word and no sound was kept is not listed.
+
+**The sound,** only with `record`, waits in `recording_pieces` as it came. Each `limits.recordings.part_bytes` (10 minutes, 13 MB) and at the end of the session, the
+bus makes a WAV file of it, `scribe/recordings/<person>/<session>/<part>.wav` in the platform's **private** bucket, and deletes the pieces. `GET /v1/recordings/{part}`
+plays it, for its owner only. The device leaves silence out, so a part is shorter than the clock says. One person may keep `limits.recordings.person_bytes` (5 GB, 63
+hours of speech); after that only the text goes on. If a piece never came, or there was no room, the session says that some sound is missing.
+
+**On the bus** ([bus.md §7](../../bus/docs/bus.md#7-users-and-topics)), so that something can follow from a session, such as a report by email (not built):
+
+```json
+scribe.session.ended   { "session_id": 7, "user_id": "…", "day": "2026-12-31", "started_at": "…", "ended_at": "…", "lines": 212, "with_sound": false, "reason": "stopped" }
+scribe.session.started { "session_id": 7, "user_id": "…", "started_at": "…", "with_sound": false }
+```
+
+Every word is in the database before `ended` is published. The words are never in a message: whoever needs them reads them from scribe. `lines` can be 0; that session is deleted.
+The sound's last part may reach the bucket a moment later.
+
+## 5. TinyASR and its models
 
 `scribe/tinyasr` is `src/`, `include/`, `Cargo.toml`, `LICENSE` and `README.md` of commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84` (2026-12-29, Apache-2.0),
 copied without a change, plus a `rustfmt.toml` that switches formatting off. To update: copy those again, change the commit here, and run the test below.
@@ -86,37 +119,42 @@ just run scribe models
 
 They go into `[scribe.models] dir`. Without them the app runs, and devices hear that it cannot listen.
 
-## 5. On the web
+## 6. On the web
 
 | Route | What |
 |---|---|
-| `/scribe` | The last 14 days that have anything (at most 300 conversations), each with its conversations; delete a day |
-| `/scribe/conversations/{id}` | What was said, with times, at most 200 lines a page; delete it |
+| `/scribe` | The last 14 days that have anything (at most 300 sessions), each with its sessions; delete a day |
+| `/scribe/sessions/{id}` | When and how long, the sound to play if it was kept, and what was said, with times, at most 200 lines a page; delete it |
 | `/scribe/search?q=` | Sentences with all of these words. Arabic and Persian forms of ی and ک are the same, and a half-space makes no difference |
 
-Actions: `search`, `conversation.delete`, `day.delete`. Deleted text stays in the database's backups until those are deleted. When identity erases a person,
+Actions: `search`, `session.delete`, `day.delete`. Deleted text stays in the database's backups until those are deleted; sound goes
+from the bucket at once, and only what had not reached it yet when a backup ran is in that backup. When identity erases a person,
 everything of theirs goes (`identity.user.erased`).
 
-## 6. Working on it
+## 7. Working on it
 
 `just serve identity mosaic scribe bus` and `pnpm -C scribe/web dev`, or both from the desktop app's preview. `just dev-user me@example.test scribe` gives
 the role. Without a device, a recording can speak instead:
 
 ```bash
-scribe/tools/send.py meeting.wav <user id>
+scribe/tools/send.py meeting.wav <user id> [--record]
 ```
 
 Tests: `just test`. One needs the models and recordings and is run by hand: see `two_languages_one_after_the_other` in `recogniser.rs`.
 
-## 7. In production
+## 8. In production
 
 On since 2026-12-31 (v0.1.35): `scribe` in `[serve] apps`, its section in `platform/config/production.toml`, and the models in `/var/lib/baldosa/scribe`, which belongs to the user
 `baldosa`. After a change of the models' version, `platform run scribe models` on the VM fetches the new ones; a listening device gets them the next time it starts.
 
+The bucket's keys (`scribe.storage.*` in the secrets file) are filled in from tiles' by `deploy.sh config`. Without them no sound is kept, and a session that wanted it says so.
+A binary from before sessions does not start with those keys, and does not know the new tables: there is no way back to it without a backup of the schema.
+
 An older binary than v0.1.35 does not start with `[scribe]` in `production.toml`: before a rollback that far, take the section and the name out and run `just deploy-config`.
 
-## 8. Open questions
+## 9. Open questions
 
+- The report by email when a session ends.
 - Who spoke. TinyASR does not tell.
 - Cleaning the sound before the recognition, if a room is noisy.
 - Names and words of the owner's own that it should know (TinyASR can take hints).

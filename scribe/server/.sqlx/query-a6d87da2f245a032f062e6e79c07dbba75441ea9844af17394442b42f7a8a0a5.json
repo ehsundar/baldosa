@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO conversations (user_id, day, started_at, ended_at)\n                     VALUES ($1, $2, $3, $4) RETURNING id",
+  "query": "SELECT id FROM sessions WHERE user_id = $1 AND device_session = $2 AND ended_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "conversations",
+            "table": "sessions",
             "name": "id"
           }
         }
@@ -18,14 +18,12 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Date",
-        "Timestamptz",
-        "Timestamptz"
+        "Uuid"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "ecba8531334ba80b7a22bc39c399c81efd1dd4efd64253d4b5554b30534eac8c"
+  "hash": "a6d87da2f245a032f062e6e79c07dbba75441ea9844af17394442b42f7a8a0a5"
 }

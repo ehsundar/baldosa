@@ -1,14 +1,15 @@
-//! What was said, as BUI screens (scribe/docs/scribe.md §5): the days with their conversations, one conversation, and
-//! a search.
+//! What was said, as BUI screens (scribe/docs/scribe.md §5): the days with their sessions, one session, and a search.
 
 use std::collections::BTreeMap;
 
-use bui::{DateStyle, DisplayValue, Key, Screen, build::*};
-use time::{
-    Date, OffsetDateTime, format_description::well_known::Rfc3339, macros::format_description,
+use bui::{
+    DateStyle, DisplayValue, Key, Screen,
+    build::*,
+    islands::{AudioProps, Island},
 };
+use time::{Date, macros::format_description};
 
-use crate::{error::ApiError, repo, ui::Ctx};
+use crate::{error::ApiError, repo, sessions::instant, sound, ui::Ctx};
 
 type Query = BTreeMap<String, String>;
 
@@ -21,10 +22,6 @@ pub fn iso(text: &str) -> Option<Date> {
     Date::parse(text, format_description!("[year]-[month]-[day]")).ok()
 }
 
-fn instant(at: OffsetDateTime) -> String {
-    at.format(&Rfc3339).unwrap_or_default()
-}
-
 /// Builds the screen for `path` (no query), or 404.
 pub async fn build(ctx: &Ctx, path: &str, query: &Query) -> Result<Screen, ApiError> {
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
@@ -32,10 +29,10 @@ pub async fn build(ctx: &Ctx, path: &str, query: &Query) -> Result<Screen, ApiEr
         [""] | ["scribe"] => days(ctx, None).await?,
         ["scribe", "before", day] => days(ctx, Some(iso(day).ok_or(ApiError::NotFound)?)).await?,
         ["scribe", "search"] => search(ctx, query.get("q").map_or("", String::as_str)).await?,
-        ["scribe", "conversations", id] => {
+        ["scribe", "sessions", id] => {
             let id = id.parse().map_err(|_| ApiError::NotFound)?;
             let after = query.get("after").and_then(|a| a.parse().ok()).unwrap_or(0);
-            conversation(ctx, id, after).await?
+            session(ctx, id, after).await?
         }
         _ => return Err(ApiError::NotFound),
     };
@@ -71,13 +68,38 @@ fn day_name(day: Date, today: Date) -> String {
     }
 }
 
-fn length(c: &repo::Conversation) -> String {
-    match (c.ended_at - c.started_at).whole_minutes() {
-        0 => "Less than a minute".into(),
+fn length(minutes: i64) -> String {
+    match minutes {
+        ..=0 => "Less than a minute".into(),
         1 => "1 minute".into(),
         n if n < 60 => format!("{n} minutes"),
         n => format!("{} h {} min", n / 60, n % 60),
     }
+}
+
+fn session_length(s: &repo::Session) -> String {
+    length((s.heard_until - s.started_at).whole_minutes())
+}
+
+fn session_row(s: &repo::Session) -> Row {
+    let title = match s.preview.as_str() {
+        "" => "No words",
+        words => words,
+    };
+    let mut r = row(title)
+        .subtitle(session_length(s))
+        .trailing_value(DisplayValue::datetime(
+            instant(s.started_at),
+            DateStyle::Time,
+        ))
+        .action(Action::navigate(format!("/scribe/sessions/{}", s.id)));
+    if s.going_on {
+        r = r.badge(badge("Listening", Tone::Positive));
+    }
+    if s.with_sound {
+        r = r.badge(badge("With sound", Tone::Neutral));
+    }
+    r
 }
 
 fn delete(title: &str, message: &str) -> bui::Confirm {
@@ -90,7 +112,7 @@ async fn days(ctx: &Ctx, before: Option<Date>) -> Result<Screen, ApiError> {
     let (db, user) = (&ctx.state.db, ctx.viewer.user_id);
     let limits = ctx.state.config.limits.screens;
     let preview = i32::try_from(limits.preview_chars).unwrap_or(i32::MAX);
-    let all = repo::days(db, user, before, limits.days, limits.conversations, preview).await?;
+    let all = repo::days(db, user, before, limits.days, limits.sessions, preview).await?;
     let mut body = Vec::new();
     if before.is_none() && !all.is_empty() {
         body.push(search_form(ctx, ""));
@@ -98,24 +120,13 @@ async fn days(ctx: &Ctx, before: Option<Date>) -> Result<Screen, ApiError> {
     if all.is_empty() {
         body.push(
             empty_state("Nothing was said yet")
-                .message("Open Scribe on your mosaic and start listening. What is said near it appears here as text. The sound is never kept.")
+                .message("Open Scribe on your mosaic and start listening. Every time you do is a session, and what is said appears in it as text. The sound is only kept if you choose to record it.")
                 .into(),
         );
     }
     for of_day in all.chunk_by(|a, b| a.day == b.day) {
         let day = of_day[0].day;
-        let rows = of_day
-            .iter()
-            .map(|c| {
-                row(&c.preview)
-                    .subtitle(length(c))
-                    .trailing_value(DisplayValue::datetime(
-                        instant(c.started_at),
-                        DateStyle::Time,
-                    ))
-                    .action(Action::navigate(format!("/scribe/conversations/{}", c.id)))
-            })
-            .collect();
+        let rows = of_day.iter().map(session_row).collect();
         let name = day_name(day, ctx.today);
         body.push(section(&name, ui![list(rows)]).into());
         body.push(
@@ -133,7 +144,7 @@ async fn days(ctx: &Ctx, before: Option<Date>) -> Result<Screen, ApiError> {
                         name
                     }
                 ),
-                "Every conversation of that day goes. This cannot be undone.",
+                "Every session of that day goes. This cannot be undone.",
             ))
             .into(),
         );
@@ -152,16 +163,88 @@ async fn days(ctx: &Ctx, before: Option<Date>) -> Result<Screen, ApiError> {
     }
     let route = before.map_or_else(|| "/scribe".to_owned(), |d| format!("/scribe/before/{d}"));
     let screen = if before.is_none() {
-        Screen::root("days", route).title("What was said")
+        Screen::root("days", route).title("Sessions")
     } else {
         Screen::push("days", route).title("Earlier")
     };
     Ok(screen.body(body))
 }
 
-async fn conversation(ctx: &Ctx, id: i64, after: i64) -> Result<Screen, ApiError> {
+/// When, how long, and the sound if it was kept.
+async fn about(ctx: &Ctx, s: &repo::Session) -> Result<Vec<Component>, ApiError> {
+    let time = |at| DisplayValue::datetime(instant(at), DateStyle::Time);
+    let until = if s.going_on {
+        DisplayValue::text("Still listening")
+    } else {
+        time(s.heard_until)
+    };
+    let mut body = ui![key_value([
+        (
+            "Started".to_owned(),
+            DisplayValue::datetime(instant(s.started_at), DateStyle::DateTime),
+        ),
+        ("Until".to_owned(), until),
+        ("Length".to_owned(), DisplayValue::text(session_length(s))),
+    ])];
+    if s.going_on {
+        body.push(
+            button("Show what is new", Action::refresh([key()]))
+                .style(ButtonStyle::Secondary)
+                .into(),
+        );
+    }
+    if !s.with_sound {
+        return Ok(body);
+    }
+    let parts = repo::parts(&ctx.state.db, s.id).await?;
+    let second = i64::try_from(sound::RATE).unwrap_or(i64::MAX);
+    let mut players = Vec::new();
+    for p in parts.iter().filter(|p| p.stored) {
+        let label = format!("Play, {}", length(p.bytes / second / 60).to_lowercase());
+        players.push(key_value([("From".to_owned(), time(p.started_at))]).into());
+        players.push(
+            native(
+                Island::Audio(AudioProps {
+                    src: format!("/v1/recordings/{}", p.id),
+                    label: label.clone(),
+                }),
+                text(&label),
+            )
+            .id(format!("recording-{}", p.id))
+            .into(),
+        );
+    }
+    if parts.iter().any(|p| !p.stored) {
+        let soon = if s.going_on {
+            let part = ctx.state.config.limits.recordings.part_bytes / second / 60;
+            format!(
+                "The newest sound can be played here after {part} minutes of it, or once the session is over."
+            )
+        } else {
+            "The last of the sound will be here in a moment.".to_owned()
+        };
+        players.push(text(soon).tone(TextTone::Secondary).into());
+    }
+    if s.sound_missing {
+        players.push(
+            banner(
+                Tone::Warning,
+                "Some of the sound is missing: the connection was away for too long, or there was no more room.",
+            )
+            .into(),
+        );
+    }
+    body.push(
+        section("Sound", players)
+            .footer("Silence is left out.")
+            .into(),
+    );
+    Ok(body)
+}
+
+async fn session(ctx: &Ctx, id: i64, after: i64) -> Result<Screen, ApiError> {
     let db = &ctx.state.db;
-    let c = repo::conversation(db, ctx.viewer.user_id, id)
+    let s = repo::session(db, ctx.viewer.user_id, id)
         .await?
         .ok_or(ApiError::NotFound)?;
     let most = ctx.state.config.limits.screens.lines;
@@ -171,16 +254,17 @@ async fn conversation(ctx: &Ctx, id: i64, after: i64) -> Result<Screen, ApiError
         lines.pop();
     }
     let next = lines.last().filter(|_| more).map(|l| l.id);
-    let mut body = ui![
-        text(length(&c)).tone(TextTone::Secondary),
+    let mut body = about(ctx, &s).await?;
+    body.push(
         transcript(
             "What was said",
             lines.into_iter().map(|l| (instant(l.started_at), l.text)),
         )
-        .empty("Nothing more was said."),
-    ];
+        .empty("Nothing more was said.")
+        .into(),
+    );
     if let Some(next) = next {
-        let route = format!("/scribe/conversations/{id}?after={next}");
+        let route = format!("/scribe/sessions/{id}?after={next}");
         body.push(
             button("Go on reading", Action::navigate(route))
                 .style(ButtonStyle::Secondary)
@@ -190,20 +274,18 @@ async fn conversation(ctx: &Ctx, id: i64, after: i64) -> Result<Screen, ApiError
     body.push(
         button(
             "Delete",
-            Action::call("conversation.delete").param("id", id.to_string()),
+            Action::call("session.delete").param("id", id.to_string()),
         )
         .destructive()
         .confirm(delete(
-            "Delete this conversation?",
-            "Every line of it goes. This cannot be undone.",
+            "Delete this session?",
+            "Every line of it goes, and its sound. This cannot be undone.",
         ))
         .into(),
     );
-    Ok(
-        Screen::push("conversation", format!("/scribe/conversations/{id}"))
-            .title(day_name(c.day, ctx.today))
-            .body(body),
-    )
+    Ok(Screen::push("session", format!("/scribe/sessions/{id}"))
+        .title(day_name(s.day, ctx.today))
+        .body(body))
 }
 
 async fn search(ctx: &Ctx, q: &str) -> Result<Screen, ApiError> {
@@ -225,8 +307,8 @@ async fn search(ctx: &Ctx, q: &str) -> Result<Screen, ApiError> {
                 ))
                 // Opened at the line that was found
                 .action(Action::navigate(format!(
-                    "/scribe/conversations/{}?after={}",
-                    l.conversation_id,
+                    "/scribe/sessions/{}?after={}",
+                    l.session_id,
                     l.id - 1
                 )))
         })
