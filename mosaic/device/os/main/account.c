@@ -21,6 +21,9 @@ static char code[16];
 static char problem[128];
 static int busy; // requests under way
 
+static char token[1800]; // only for the network task
+static volatile uint32_t good_until;
+
 const char *account_owner(void)
 {
     if (!owner_known) {
@@ -39,6 +42,7 @@ static void set_owner(const char *name)
     if (strcmp(account_owner(), name) != 0) {
         strlcpy(owner, name, sizeof(owner));
         box_shared_set_text("owner", owner);
+        good_until = 0; // the token is the last one's
     }
 }
 
@@ -155,8 +159,6 @@ static void start(what_t what, const char *digits)
 void account_refresh(void) { start(REFRESH, ""); }
 void account_release(void) { start(RELEASE, ""); }
 
-static char token[1800]; // only for the network task
-static volatile uint32_t good_until;
 
 void account_moved(void)
 {

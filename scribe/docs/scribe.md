@@ -49,7 +49,7 @@ second (22 KB). The session is a UUID that the device makes when listening start
 
 | Answer | What the device does |
 |---|---|
-| `412 start_again` | The server does not know what came before: after a restart, or a piece is missing. Send the oldest piece it has with `fresh`, and go on from there. Words that were written down already are left out |
+| `412 start_again` | The server does not know what came before: after a restart, or a piece is missing. If it happens three times at the same piece, leave that one out. Send the oldest piece it has with `fresh`, and go on from there. Words that were written down already are left out |
 | `422 not_understood` | The recognition failed at this piece, twice. Try again in 5 seconds, and leave it out after three times |
 | `503 cannot_listen` | Somebody else or another device of the same person is listened to, the models are missing, or the server cannot keep up. Try again later |
 
@@ -127,7 +127,9 @@ It is not in `[serve] apps` yet: an older binary would refuse its section ([app 
    with `"scribe"` in `[serve] apps`, and `just deploy-config`.
 3. `platform run scribe models` fetches the models. Give yourself the role `scribe` on the admin site, unless you are `admin`.
 4. Measure: speak for a few minutes and watch the processor. The server has two for everything. If it is too slow, `listening.beam = 1` first.
-5. Publish the firmware and then the app Scribe on the admin site. The app needs system 6.
+5. Publish the app Scribe on the admin site. It needs system 6, which devices are offered with the release in step 1.
+
+Once `[scribe]` is in `production.toml`, an older binary does not start with it: before a rollback, take the section and the name out again.
 
 ## 8. Open questions
 

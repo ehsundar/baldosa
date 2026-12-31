@@ -48,7 +48,9 @@ static cJSON *level;
 // Only for the job
 static int64_t ahead;       // of the time since the start: UTC in milliseconds
 static bool ahead_is_known; // for this session. It never changes in one, because pieces belong together by their times
-static int failed, restarted, refused; // in a row
+static int failed, refused; // in a row
+static uint32_t stuck_at;   // the piece at which the server last lost its memory
+static int stuck;           // how often in a row, though the ones before it went well again
 static lv_obj_t *dot;
 
 // Pieces have the time since the start, which nobody sets while they wait
@@ -134,6 +136,12 @@ static void send_job(void *unused)
     box_unlock();
     lock();
     bool any = memory && pieces_next(&pieces, &piece, sending);
+    if (any && stuck >= TRIES && piece.seq == stuck_at) { // it is this one that the server cannot live with
+        ESP_LOGW(TAG, "piece %" PRIu32 " is left out", piece.seq);
+        pieces_skip(&pieces, piece.seq);
+        stuck = 0;
+        any = pieces_next(&pieces, &piece, sending);
+    }
     unlock();
     net_answer_t answer = {0};
     const char *no_network = any ? net_join() : NULL;
@@ -156,7 +164,12 @@ static void send_job(void *unused)
     cJSON *json = answer.data ? cJSON_ParseWithLength(answer.data, answer.size) : NULL;
     const cJSON *kept = cJSON_GetObjectItemCaseSensitive(json, "kept");
     failed = answer.status == 422 ? failed + 1 : 0;
-    restarted = answer.status == 412 ? restarted + 1 : 0;
+    if (answer.status == 412) {
+        stuck = piece.seq == stuck_at ? stuck + 1 : 1;
+        stuck_at = piece.seq;
+    } else if (answer.status == 200 && piece.seq >= stuck_at) {
+        stuck = 0;
+    }
     refused = answer.status == 401 ? refused + 1 : 0;
     if (refused) {
         account_drop_token(); // the next one tells whether this device still has an owner
@@ -175,7 +188,7 @@ static void send_job(void *unused)
 
     box_lock();
     job_waits = false;
-    retry_at = restarted > 1 ? LV_MAX(lv_tick_get(), 1) : 0;
+    retry_at = answer.status == 412 && stuck > 1 ? LV_MAX(lv_tick_get(), 1) : 0;
     follow_owner();
     if (answer.status == 200 && strcmp(asked_by, owner) == 0) {
         take_words(json);
@@ -189,6 +202,7 @@ static void send_job(void *unused)
             let_go();
             message = answer.status == 403 ? "You do not have Scribe yet. Ask whoever runs it." : "This device is not paired.";
         }
+        message = refused ? "This device is signed out. It tries again." : message;
         set_problem(message[0] ? message : "No connection. What is said is kept for a while.");
     }
     box_unlock();
@@ -255,6 +269,8 @@ const char *listen_start(void)
         }
         name_session();
         ahead_is_known = false;
+        stuck = 0;
+        stuck_at = 0;
         lock();
         pieces_init(&pieces, sound, list, room);
         memory = sound;

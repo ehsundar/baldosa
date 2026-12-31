@@ -1,6 +1,6 @@
 # Status
 
-**Updated 2026-12-30, v0.1.34.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
+**Updated 2026-12-31, v0.1.35.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
 and how it was checked, is in the [history](history.md). `just state` shows what is not pushed or not released.
 
 Everything is live on [baldosa.app](https://baldosa.app), in one process on one server ([infrastructure](../platform/docs/infrastructure.md)).
@@ -16,7 +16,7 @@ There are no active users yet, so data may still be thrown away when that makes 
 | [Identity](../identity/docs/identity.md) (`identity/`) | Live: sign-in with Google or a link by email, roles, devices, people delete their own account, no cookies | Passkeys |
 | [Admin site](../admin/docs/admin.md) (`admin/`) | Live: one site made of each app's section; "Today" shows what waits for an answer | |
 | [Stats](../stats/docs/stats.md) (`stats/`) | What happens on the wall, counted from the bus; "How it's going" for the admin, and how often a person's own tile was opened | Other apps' events |
-| [Scribe](../scribe/docs/scribe.md) (`scribe/`) | Built, not released: speech near a device becomes text, live and as a searchable history; the sound is never kept | A day of listening; its speed on the production server; the first deploy |
+| [Scribe](../scribe/docs/scribe.md) (`scribe/`) | Released, not switched on yet: speech near a device becomes text, live and as a searchable history; the sound is never kept | A day of listening; its speed on the production server; the first deploy |
 | [mosaic](../mosaic/docs/platform.md) (`mosaic/`) | Live: updates itself over Wi-Fi; its store has apps in JSON and C, which an admin publishes | An admin section for firmware |
 | [BUI](../bui/docs/server-driven-ui.md) (`bui/`) | 1.9 on the web; mosaic draws 1.0, `progress`, `meter` and `transcript`. One look for every web app, dark with gold for what is lit ([design system](../bui/docs/design-system.md)) | iOS |
 | [Bus](../bus/docs/bus.md) (`bus/`) | Live: all background work of every app | |
