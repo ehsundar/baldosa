@@ -23,6 +23,7 @@
 #define CHECK_MS   100
 #define LEVEL_MS   50
 #define RETRY_MS   5000
+#define BUSY_MS    (30 * 60 * 1000) // after this, what could not be sent is not worth the battery
 #define LINES      40 // on the screen
 #define TRIES      3  // for a piece that the server cannot understand
 #define PATH       "/scribe/api/v1/device/sound/"
@@ -39,6 +40,7 @@ static uint8_t *sending; // one piece, for the job
 // Protected by the LVGL lock
 static bool on, job_waits;
 static uint32_t retry_at; // tick, or 0
+static uint32_t stopped_at; // tick
 static char owner[ACCOUNT_OWNER_SIZE]; // whose words these are
 static char session[37];
 static char problem[128];
@@ -292,6 +294,7 @@ void listen_stop(void)
         return;
     }
     on = false;
+    stopped_at = lv_tick_get();
     cJSON_SetNumberValue(level, 0);
     box_microphone_hear(NULL);
     box_screen_stay_dim(false);
@@ -304,6 +307,7 @@ void listen_stop(void)
 }
 
 bool listen_is_on(void) { return on; }
+bool listen_is_busy(void) { return on || (memory && lv_tick_elaps(stopped_at) < BUSY_MS); }
 
 // ---- What apps see ----
 

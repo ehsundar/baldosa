@@ -39,6 +39,8 @@ bool update_is_on_trial(void)
            && state == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
+bool update_is_busy(void) { return running || update_is_on_trial(); }
+
 // A system that cannot reach the bucket could never be repaired over the internet, so it is not good enough. Without
 // a known network that cannot be told, and running this long has to do.
 static void prove_job(void *timer)

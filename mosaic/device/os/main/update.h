@@ -13,6 +13,9 @@ const char *update_failed(void);
 // Is this start the first one of a new system, which has not proved itself yet?
 bool update_is_on_trial(void);
 
+// Is it downloading one, or on trial? Then the device should not be switched off.
+bool update_is_busy(void);
+
 // Look for a new version, and download it. From then on the next start is into it; the user is asked whether that should be
 // now. Returns true if one is ready. A development build is left alone unless `asked`, which means that the user wants to know.
 // Only for network jobs, connected and without the lock.

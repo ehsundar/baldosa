@@ -60,7 +60,7 @@ int box_sound_volume(void);
 void box_sound_set_volume(int percent);
 int box_screen_brightness(void);
 void box_screen_set_brightness(int percent, bool save);
-bool box_screen_always_on(void);
+bool box_screen_always_on(void); // the screen dims but does not go off, and nor does the device
 void box_screen_set_always_on(bool on);
 bool box_screen_auto_turn(void);
 void box_screen_set_auto_turn(bool on);
@@ -85,6 +85,14 @@ void box_microphone_hear(box_hear_cb_t hear);
 
 // While something listens, the screen goes dim but not off, unless the user switches it off.
 void box_screen_stay_dim(bool on);
+
+// Has an app or the system asked for either of the two?
+bool box_screen_is_needed(void);
+
+// ---- Power ----------------------------------------------------------------------------------------
+
+// Switch the whole device off, at once. The power button starts it again.
+void box_power_off(void);
 
 // ---- Wi-Fi --------------------------------------------------------------------------------------
 

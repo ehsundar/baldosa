@@ -15,6 +15,7 @@
 #include "loader.h"
 #include "notify.h"
 #include "packages.h"
+#include "power.h"
 #include "runtime.h"
 #include "splash.h"
 #include "sync.h"
@@ -218,6 +219,7 @@ void app_main(void)
     report_crash();
     runtime_start();
     notify_init();
+    power_init();
     box_home_set(runtime_go_home);
     box_console_add("push", on_push);
     box_console_add("screen", on_screen);

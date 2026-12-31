@@ -97,7 +97,8 @@ minutes. With power from USB the radio stays on in between; on the battery it is
 
 - **The card** comes in at the top over whatever is open, native modules too, wakes the screen and plays its sound. Several come one after the other.
 - **A tap** opens the app at the route. If the app is not installed, the store opens at its page. A swipe up or sideways puts it away.
-- **It goes by itself** after 8 seconds if someone used the device within the last 30. Otherwise it stays, also while the screen is off, until somebody does.
+- **It goes by itself** after 8 seconds if someone used the device within the last 30. Otherwise it stays, also while the screen is off, until somebody does. The server hears that a card was shown when it goes, so one that nobody saw
+  before the device [switched itself off](system.md#switching-off) comes again.
 - **Nothing is stored.** At most 16 are waiting in memory, and the rest stay on the server.
 - The end of a timer is shown the same way, without the server.
 - At volume 0 there is no sound.

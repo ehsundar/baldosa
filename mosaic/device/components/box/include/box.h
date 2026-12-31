@@ -100,7 +100,8 @@ int64_t box_clock_utc(void);
 
 // ---- Screen: dims after 30 s without touch, switches off after 2 min ---------------------------
 
-// While true, the screen only dims and never switches off (unless the user disabled Always On).
+// While true, the screen only dims and never switches off, and nor does the device. The setting Always On does the
+// same for every app.
 // Use it while something on the screen is worth watching.
 void box_screen_keep_on(bool keep_on);
 

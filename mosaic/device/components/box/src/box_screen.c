@@ -51,7 +51,7 @@ static void on_check(lv_timer_t *timer)
         enter(OFF);
     } else if (idle < DIM_AFTER_MS) {
         enter(AWAKE);
-    } else if (idle < OFF_AFTER_MS || (keep_on && always_on) || stay_dim) {
+    } else if (idle < OFF_AFTER_MS || always_on || keep_on || stay_dim) {
         enter(DIMMED);
     } else {
         enter(OFF);
@@ -66,7 +66,7 @@ static void on_shield_released(lv_event_t *event)
 void box_screen_init(void)
 {
     brightness = LV_CLAMP(10, box_shared_get_int("brightness", 80), 100);
-    always_on = box_shared_get_int("always_on", true);
+    always_on = box_shared_get_int("always_on", false);
     bsp_display_brightness_set(brightness);
 
     shield = lv_obj_create(lv_layer_sys());
@@ -90,6 +90,8 @@ void box_screen_keep_on(bool on)
 }
 
 void box_screen_stay_dim(bool on) { stay_dim = on; }
+
+bool box_screen_is_needed(void) { return keep_on || stay_dim; }
 
 void box_screen_wake(void)
 {

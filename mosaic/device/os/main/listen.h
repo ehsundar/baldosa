@@ -10,6 +10,7 @@
 const char *listen_start(void);
 void listen_stop(void); // what was heard until now is still sent
 bool listen_is_on(void);
+bool listen_is_busy(void); // it is on, or stopped a while ago with something left to send
 
 // `listen` for placeholders. Free it.
 cJSON *listen_describe(void);

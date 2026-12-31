@@ -895,25 +895,61 @@ static void replace_launcher(page_t *page)
 
 static void open_wifi(lv_event_t *event) { runtime_open_at("settings", "/wifi"); }
 
+// How full the battery is, roughly, next to the time on the home screen. Green while it charges, red when it is nearly
+// empty. Nothing without a battery. Returns what the next sign stands beside.
+static lv_obj_t *show_battery(lv_obj_t *screen, lv_obj_t *title)
+{
+    enum { WIDTH = 40, HEIGHT = 22, EDGE = 2, GAP = 2, INSIDE = WIDTH - 2 * (EDGE + GAP), LOW = 15 };
+    static lv_obj_t *frame, *level, *tip; // belong to the first page, which is never closed
+    if (frame == NULL) {
+        frame = ui_box(screen);
+        lv_obj_set_size(frame, WIDTH, HEIGHT);
+        lv_obj_set_style_border_width(frame, EDGE, 0);
+        lv_obj_set_style_border_color(frame, UI_TEXT_2, 0);
+        lv_obj_set_style_radius(frame, 7, 0);
+        level = ui_box(frame);
+        lv_obj_set_style_bg_opa(level, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(level, 3, 0);
+        lv_obj_set_pos(level, GAP, GAP);
+        tip = ui_box(screen);
+        lv_obj_set_size(tip, 3, 8);
+        lv_obj_set_style_bg_color(tip, UI_TEXT_2, 0);
+        lv_obj_set_style_bg_opa(tip, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(tip, 1, 0);
+    }
+    box_battery_t battery = box_battery_read();
+    lv_obj_set_hidden(frame, !battery.present);
+    lv_obj_set_hidden(tip, !battery.present);
+    if (!battery.present) {
+        return title;
+    }
+    lv_obj_set_size(level, LV_MAX(battery.percent * INSIDE / 100, 3), HEIGHT - 2 * (EDGE + GAP));
+    lv_obj_set_style_bg_color(level, battery.charging ? UI_GREEN : battery.percent <= LOW ? UI_RED : UI_TEXT, 0);
+    lv_obj_align_to(frame, title, LV_ALIGN_OUT_RIGHT_MID, UI_GAP, 0);
+    lv_obj_align_to(tip, frame, LV_ALIGN_OUT_RIGHT_MID, 1, 0);
+    return tip;
+}
+
 // A small cloud next to the time on the home screen while the platform is out of reach. Without a saved network, the
 // screen says so itself.
-static void show_connection(void)
+static void show_status(void)
 {
     static lv_obj_t *cloud; // belongs to the first page, which is never closed
     page_t *home = pages;
     while (home && home->next) {
         home = home->next;
     }
-    if (home == NULL) {
+    if (home == NULL || !home->visible || !box_screen_is_on()) {
         return;
     }
+    lv_obj_t *beside = show_battery(lv_obj_get_screen(home->content), lv_obj_get_user_data(home->content));
     if (cloud == NULL) {
         cloud = ui_icon(lv_obj_get_screen(home->content), &ui_font_icons_32, UI_TEXT_2, UI_ICON_OFFLINE);
         lv_obj_set_clickable(cloud, true);
         lv_obj_set_ext_click_area(cloud, (UI_TOUCH - 32) / 2);
         lv_obj_add_event_cb(cloud, open_wifi, LV_EVENT_CLICKED, NULL);
     }
-    lv_obj_align_to(cloud, lv_obj_get_user_data(home->content), LV_ALIGN_OUT_RIGHT_MID, UI_GAP_S, 0);
+    lv_obj_align_to(cloud, beside, LV_ALIGN_OUT_RIGHT_MID, UI_GAP_S, 0);
     lv_obj_set_hidden(cloud, !net_is_cut_off() || !wifi_is_set_up());
 }
 
@@ -936,7 +972,7 @@ static void on_tick(lv_timer_t *timer)
             gettimeofday(&here, NULL);
             bui_set_utc_offset((here.tv_sec - box_clock_utc() + (here.tv_sec > box_clock_utc() ? 30 : -30)) / 60 * 60);
         }
-        show_connection();
+        show_status();
     }
     page_t *front = NULL;
     for (page_t *page = pages; page; page = page->next) {

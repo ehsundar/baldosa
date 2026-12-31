@@ -11,7 +11,7 @@ What every app on this board needs besides its UI. The functions for apps are in
 | Motion | `box_motion_*` | Read 50 times a second. `motion.c` finds turns and shakes, tested by `./dev test box`. The panel turns the picture itself, so that costs no time |
 | Microphone | `box_microphone_*` | Only how loud it is, and only while an app listens. The system itself can hear more: [listening](#listening) |
 | Clock | `box_clock_*` | Local time from the RTC chip. Lost without power, so check `box_clock_is_set()` |
-| Screen | `box_screen_*` | Dims after 30 s and switches off after 2 min. The touch that wakes it presses nothing |
+| Screen | `box_screen_*` | Dims after 30 s and switches off after 2 min; with **Always on** in the settings, or while an app asks for it, it only dims. The touch that wakes it presses nothing |
 | Buttons | `box_key_set()`, `box_keys_set()` | Modules get click and long press of `+`; the rest is the system's. A press while the screen is off only switches it on |
 | Battery | `box_battery_read()` | Also disables the temperature measurement that disturbs charging |
 | Settings | `box_settings_add()` | Rows for all of the above, saved once for all apps |
@@ -47,6 +47,18 @@ See [modules.md](modules.md) for everything around it. Apps made of BUI screens 
 - **An update** does not ask for a restart while it listens.
 
 `./dev send "listen on"`, `"listen off"` and `"listen"` start it, stop it, and say how many pieces wait and how quiet it is.
+
+## Switching off
+
+[`power.c`](../device/os/main/power.c) saves the battery when nobody uses the device. After 10 minutes without a touch, a button or a notification it lights the screen, beeps and asks **Stay on?**
+Any touch, button, notification or cable is a yes, and the question goes. Without an answer within a minute it goes to the home screen, so that apps save, and switches off. The middle button starts it again.
+
+It does not ask while it has something to do: a timer or an alarm, listening, words that Scribe still has to get (for up to half an hour), a recording, an update that is downloading or has to prove itself, or an app that keeps the screen on. Nor with a cable, without a battery, or with **Always on**.
+That setting is off until somebody switches it on. A card on the screen does not keep it on: those from the server come again, the end of a timer does not. When to ask is decided in [`idle.c`](../device/os/main/idle.c), checked by `./dev test os`.
+
+`./dev send "idle 5"` asks after 5 seconds, also with a cable; `"idle"` goes back to normal.
+
+The home screen shows roughly how full the battery is, next to the time: green while it charges, red at 15% or less.
 
 ## Operating the board from the Mac
 

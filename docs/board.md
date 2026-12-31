@@ -4,7 +4,7 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-55**
+**Next number: B-56**
 
 ## Doing
 
@@ -27,6 +27,7 @@ _Nothing._
 - **B-7** · platform · a production backup is restored once as a rehearsal, then the dumps in `/var/backups/adr-0034` are deleted ([runbook](../platform/docs/runbooks/backup-restore.md))
 - **B-8** · platform · the server hardening list of 2026-12-05 is gone through; some of it may be done ([history](history.md#production--native-layout-since-2026-12-05))
 - **B-31** · platform · the VM's old development database `baldosa_dev` is dropped, if it is still there
+- **B-55** · mosaic · without the cable: after 10 minutes it beeps and asks "Stay on?", switches off a minute later, and the middle button starts it; with Always on it does neither
 - **B-9** · mosaic · tried by hand: turning and shaking, the real buttons, typing with a finger, sounds, a voice memo, an SD card
 - **B-10** · store · Stripe: account, currency, tax, a run in test mode ([open questions](../store/docs/store.md#16-open-questions))
 - **B-11** · cms · the résumé is written as a page and printed

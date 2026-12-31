@@ -4,6 +4,7 @@
 
 #define REG_STATUS1     0x00 // bit 5: power from USB, bit 3: battery present
 #define REG_STATUS2     0x01 // bits 7-5: 1 = charging
+#define REG_CONFIG      0x10 // bit 0: switch everything off
 #define REG_ADC_ENABLE  0x30 // bit 1: battery temperature (TS pin)
 #define REG_EVENTS_ON   0x41 // bit 3: short press of the power button
 #define REG_EVENTS      0x49 // the same bits, until they are written back
@@ -45,6 +46,15 @@ bool box_power_is_external(void)
 {
     uint8_t status;
     return box_i2c_read(pmu, REG_STATUS1, &status, 1) && (status & (1 << 5));
+}
+
+void box_power_off(void)
+{
+    uint8_t config;
+    if (box_i2c_read(pmu, REG_CONFIG, &config, 1)) {
+        config |= 1 << 0;
+        box_i2c_write(pmu, REG_CONFIG, &config, 1);
+    }
 }
 
 box_battery_t box_battery_read(void)

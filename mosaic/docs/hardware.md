@@ -169,6 +169,7 @@ The PMU example runs the bus at 400 kHz. **[code]**
 - The AXP2101 handles the battery, USB detection, charging and the power button.
 - Disable the battery temperature (TS) pin measurement. The board has no battery temperature sensor, and Waveshare's code warns that leaving it on causes abnormal charging. **[code]**
 - Example charge settings: 50 mA precharge, 400 mA constant current, 25 mA termination, 4.2 V target. Check these against your battery's capacity. **[code]**
+- Bit 0 of register `0x10` switches everything off (`box_power_off()`). PWR starts it again. **[code]**
 - When fitting a battery, install the PC insulating sheet. It provides insulation and flame retardancy between the battery and the PCB.
 - Check the `+`/`-` marks beside the BAT connector before plugging in a battery.
 
@@ -214,7 +215,8 @@ All in millimetres.
 | Enclosure (W × H × D) | 46.00 × 46.00 × 22.50 |
 | Front glass | 43.30 × 43.30 |
 | Visible screen area | 38.99 × 38.99, inset 2.15 from the glass edge |
-| Corner radius of the case | 5.80, about 71 pixels. The visible screen's own radius is not documented; apps keep clear of 100 pixels |
+| Corner radius of the case | 5.80 |
+| Corner radius of the visible screen | 70 pixels, about 5.7. Measured from a photo of a grid on the screen, ± 2 pixels |
 | Buttons | Ø5.30, 10.00 apart, centres 9.60 from the front face |
 | TF slot centre | 8.30 from the front face |
 | USB-C centre | 8.60 from the front face |

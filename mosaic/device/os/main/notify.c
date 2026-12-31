@@ -66,6 +66,11 @@ static void slide(int from, int to, lv_anim_completed_cb_t then)
 static void hide(void)
 {
     if (card) {
+        // Only now: if the device is switched off before anybody has seen it, the server sends it again
+        const char *id = text_of(cJSON_GetArrayItem(waiting, 0), "id");
+        if (id[0]) {
+            cJSON_AddItemToArray(shown, cJSON_CreateString(id));
+        }
         cJSON_DeleteItemFromArray(waiting, 0);
         lv_obj_set_clickable(card, false);
         slide(lv_obj_get_y(card), -lv_obj_get_height(card), on_gone);
@@ -115,9 +120,6 @@ static void show_next(void)
     const cJSON *notice = cJSON_GetArrayItem(waiting, 0);
     if (card || notice == NULL) {
         return;
-    }
-    if (text_of(notice, "id")[0]) {
-        cJSON_AddItemToArray(shown, cJSON_CreateString(text_of(notice, "id")));
     }
     card = ui_box(lv_layer_sys());
     lv_obj_move_to_index(card, 0); // below what covers a dark screen, so that waking it presses nothing

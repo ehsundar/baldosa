@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../main/idle.c"
 #include "../main/pieces.c"
 #include "../main/template.c"
 #include "../main/wordmark.c"
@@ -196,9 +197,42 @@ static int check_pieces(void)
     return 0;
 }
 
+static int check_idle(void)
+{
+    idle_t idle = {.ask_after_ms = 600000, .answer_ms = 60000};
+    CHECK(idle_update(&idle, false, 599000, 1000) == IDLE_WAIT);
+    CHECK(idle_update(&idle, true, 900000, 1000) == IDLE_WAIT); // Always on, a cable, a timer
+    CHECK(idle_update(&idle, false, 600000, 1000) == IDLE_ASK);
+    for (int s = 1; s < 60; s++) {
+        CHECK(idle_update(&idle, false, s * 1000, 1000) == IDLE_WAIT);
+    }
+    CHECK(idle_update(&idle, false, 60000, 1000) == IDLE_OFF);
+
+    // Any use is an answer, and the next question comes as late as the first
+    idle.asked = false;
+    CHECK(idle_update(&idle, false, 600000, 1000) == IDLE_ASK);
+    for (int s = 1; s < 30; s++) {
+        CHECK(idle_update(&idle, false, s * 1000, 1000) == IDLE_WAIT);
+    }
+    for (int s = 0; s < 600; s++) {
+        CHECK(idle_update(&idle, false, s * 1000, 1000) == IDLE_WAIT);
+    }
+    CHECK(idle_update(&idle, false, 600000, 1000) == IDLE_ASK);
+
+    // Also at once
+    CHECK(idle_update(&idle, false, 500, 1000) == IDLE_WAIT && !idle.asked);
+    CHECK(idle_update(&idle, false, 600000, 1000) == IDLE_ASK);
+
+    // Plugged in while it asks
+    CHECK(idle_update(&idle, true, 1000, 1000) == IDLE_WAIT);
+    CHECK(idle_update(&idle, false, 120000, 1000) == IDLE_WAIT);
+    puts("idle: all checks passed");
+    return 0;
+}
+
 int main(void)
 {
-    if (check_pieces() != 0) {
+    if (check_idle() != 0 || check_pieces() != 0) {
         return 1;
     }
     char *text = read_file("../contracts/template.json");
