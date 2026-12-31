@@ -13,7 +13,7 @@ _Nothing._
 ## Waiting on the owner
 
 - **B-52** · scribe, mosaic · Scribe listens to production for the first time, then for a whole day; its app is published in the store (admin site, mosaic, Apps) if others should get it
-- **B-56** · scribe, mosaic · a real meeting on the battery, once as text only and once recorded: the two buttons, the wide red dot, stopping, the session on the web and its sound
+- **B-56** · scribe, mosaic · the new version of Scribe's app is published (admin site, mosaic, Apps), the device updated; then two minutes with each button, and a real meeting on the battery, once as text only and once recorded: the two buttons, the wide red dot, stopping, the session on the web and its sound
 - **B-32** · all · friends who joined before v0.1.23 get 30 coins by hand (admin site, Accounts)
 - **B-38** · tiles · once on the live site, in the installed app: sign-in with Google, a picture, pay, wall (the same way works locally in the installed app with the development sign-in, 2026-12-29)
 - **B-48** · all · the words of the rules and privacy page are read (CMS, Pages, `help/rules`): what we keep, 30 days, backups for a year; and Help

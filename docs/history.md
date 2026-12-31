@@ -6,6 +6,12 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## Scribe's sessions, and their sound if wanted — 2026-12-31 (v0.1.37)
+
+What Scribe hears is now a session, from start to stop on the device, listed by day and time. "Write it down" keeps the text only; "Write it down and record" keeps the sound too, in the
+private bucket, to play on the session's page until it is deleted ([ADR-0074](adr/0074-sessions-and-the-sound-if-wanted.md)). The bus says when a session starts and ends, for a report by email later.
+Checked with tests, over HTTP with a stand-in for the recognition, and in Chromium; the firmware compiled and its tests passed. Not checked: the new firmware on a board, real speech, Safari.
+
 ## mosaic on its battery — 2026-12-31 (v0.1.36)
 
 With **Always on** the screen dims but never goes off, in every app; before, it only counted while an app asked for it. Without it, a device on its battery that nobody uses for 10 minutes
