@@ -38,7 +38,7 @@ second (22 KB). The session is a UUID that the device makes when listening start
 |---|---|
 | `seq` | 1, 2, 3… |
 | `at` | When the piece begins, milliseconds since 1970. How the device gets there stays the same for a whole session, because pieces belong together by it. If the first is more than an hour from the server's time, the device does not know the time, and the server counts from its own |
-| `day` | The device's calendar day, for the day the conversation is listed under |
+| `day` | The device's calendar day, for the day the session is listed under |
 | `fresh` | Nothing the server has in memory goes before this piece |
 | `end` | Silence follows. Silence is not sent |
 | `record` | Keep the sound too. The same for every piece of a session |
@@ -48,11 +48,12 @@ Answered with 204, also if it is over already or nothing was ever heard.
 
 ```json
 { "lines": [{ "at": "2026-12-31T13:22:12.657Z", "text": "We should have it fixed by Thursday.", "lang": "en" }],
-  "open": "and then I would", "lang": "en", "kept": 17 }
+  "open": "and then I would", "lang": "en", "kept": 17, "no_room": false }
 ```
 
 - `lines` are new and final, and in the database already. `open` are words after them that may still change.
 - The device forgets the pieces up to `kept`. The others are still needed if the server loses its memory.
+- `no_room` is true if the sound of this piece was wanted and cannot be kept. The words are, and the device says so on its screen.
 - The same piece again gets the same answer, in case the first was lost.
 
 | Answer | What the device does |
@@ -103,6 +104,7 @@ scribe.session.started { "session_id": 7, "user_id": "…", "started_at": "…",
 ```
 
 Every word is in the database before `ended` is published. The words are never in a message: whoever needs them reads them from scribe. `lines` can be 0; that session is deleted.
+A session that its owner deletes on the web while it is still going never gets an `ended`.
 The sound's last part may reach the bucket a moment later.
 
 ## 5. TinyASR and its models
@@ -148,7 +150,8 @@ On since 2026-12-31 (v0.1.35): `scribe` in `[serve] apps`, its section in `platf
 `baldosa`. After a change of the models' version, `platform run scribe models` on the VM fetches the new ones; a listening device gets them the next time it starts.
 
 The bucket's keys (`scribe.storage.*` in the secrets file) are filled in from tiles' by `deploy.sh config`. Without them no sound is kept, and a session that wanted it says so.
-A binary from before sessions does not start with those keys, and does not know the new tables: there is no way back to it without a backup of the schema.
+**Going back to a binary from before sessions (v0.1.35)** stops every app at the start, because scribe there refuses those keys and the new migration, and all apps are one
+process. Take `"scribe"` out of `[serve] apps` in `/etc/baldosa/production.toml` on the VM, then roll back: everything else runs, and scribe is off until the next release.
 
 An older binary than v0.1.35 does not start with `[scribe]` in `production.toml`: before a rollback that far, take the section and the name out and run `just deploy-config`.
 

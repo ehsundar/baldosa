@@ -35,7 +35,7 @@
     },
     {
       "name": "baldosa-private",
-      "purpose": "Private objects of every app, one folder each: <app>/incoming/{upload_id} (presigned PUT from clients) and <app>/originals/{upload_id}.",
+      "purpose": "Private objects of every app, one folder each: <app>/incoming/{upload_id} (presigned PUT from clients) and <app>/originals/{upload_id}; scribe/recordings/ holds the sound of recorded sessions.",
       "access": "private; API token only",
       "domain": null,
       "cors": {

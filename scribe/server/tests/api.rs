@@ -559,9 +559,10 @@ async fn sound_that_is_missing_is_not_hidden(db: PgPool) {
     w.stop(s).await;
     // No room: the words are still written down
     let s = Uuid::now_v7();
-    let (status, _) = w.hear(s, 1, "&fresh=true&record=true", "Three.").await;
-    assert_eq!(status, StatusCode::OK);
+    let (status, r) = w.hear(s, 1, "&fresh=true&record=true", "Three.").await;
+    assert_eq!((status, &r["no_room"]), (StatusCode::OK, &json!(true)));
     assert!(missing().await);
+    w.stop(s).await;
     assert_eq!(w.lines().await, ["One.", "Two.", "Three."]);
     let page = w
         .screen(&format!("/scribe/sessions/{}", w.session().await))
@@ -642,4 +643,42 @@ async fn an_erased_person_leaves_nothing(db: PgPool) {
     w.work().await;
     assert!(w.lines().await.is_empty());
     assert!(w.files().await.is_empty());
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_recording_without_its_beginning_says_so(db: PgPool) {
+    let w = World::new(db).await;
+    // There was no network for longer than the device can wait
+    let (_, r) = w
+        .hear(Uuid::now_v7(), 31, "&fresh=true&record=true", "One.")
+        .await;
+    assert_eq!(r["no_room"], false);
+    let missing = sqlx::query_scalar!("SELECT sound_missing FROM sessions")
+        .fetch_one(&w.db)
+        .await
+        .unwrap();
+    assert!(missing);
+}
+
+/// What was written down before there were sessions is still there (migration 2).
+#[sqlx::test(migrations = false)]
+async fn conversations_became_sessions(db: PgPool) {
+    let run = async |sql: &'static str| sqlx::raw_sql(sql).execute(&db).await.unwrap();
+    run(include_str!("../migrations/0001_scribe.sql")).await;
+    run(
+        "INSERT INTO conversations (user_id, day, started_at, ended_at)
+         VALUES (gen_random_uuid(), '2026-12-31', '2026-12-31T09:00:00Z', '2026-12-31T09:20:00Z');
+         INSERT INTO lines (conversation_id, user_id, started_at, ended_at, lang, text)
+         SELECT id, user_id, started_at, ended_at, 'en', 'One.' FROM conversations",
+    )
+    .await;
+    run(include_str!("../migrations/0002_sessions.sql")).await;
+    let whole: bool = sqlx::query_scalar(
+        "SELECT s.ended_at = s.heard_until AND s.said_until = s.heard_until AND NOT s.with_sound AND l.text = 'One.'
+         FROM sessions s JOIN lines l ON l.session_id = s.id",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(whole);
 }

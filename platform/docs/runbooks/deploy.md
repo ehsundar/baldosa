@@ -168,6 +168,10 @@ just vm-status                     # current release of each app
 *migrations are additive and backwards-compatible for one release* — makes this safe. If not, restore from
 backup ([backup & restore](backup-restore.md)).
 
+**Going back before scribe's sessions (v0.1.35 or older)**: first take `"scribe"` out of `[serve] apps` in
+`/etc/baldosa/production.toml` on the VM, or no app starts ([scribe §8](../../../scribe/docs/scribe.md#8-in-production)).
+This is an exception to the rule above: its migration 2 renames tables. Put it back with the next release.
+
 ## Local checks before a release
 
 ```bash
