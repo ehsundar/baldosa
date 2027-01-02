@@ -228,8 +228,8 @@ answer 502; the wall stays visible (it is served from the bucket).
 
 **Done on 2026-12-19** (release `453c62f`): §9.2 ran with the fixes now in it (step 6's dumps need a
 folder `postgres` can write), the apps were down for about five minutes, and the old databases are dropped
-(§9.3.4, after a restore of a fresh dump of `baldosa` into a scratch database matched). Left: 9.3.3 and the
-R2 restore rehearsal of 9.3.4, then `rm -r /var/backups/adr-0034`. Kept below as the record.
+(§9.3.4, after a restore of a fresh dump of `baldosa` into a scratch database matched). The R2 restore
+rehearsal of 9.3.4 passed on 2027-01-02 and the dumps are deleted. Kept below as the record.
 
 ### 9.1 Rehearse first
 

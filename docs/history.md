@@ -6,6 +6,14 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## The server tidied up, and a backup restored — 2027-01-02
+
+Last night's dump of `baldosa` was fetched from R2 and restored into a throwaway cluster: 145 tables, every app's rows equal to production's, and the bus behind only by what came
+after 03:00. The cut-over dumps, the VM's old `baldosa_dev` and the `.env` files from before the native layout are deleted. Six dead deliveries to `tiles.ads-project` (the wording
+of messages, which has no owner) were replayed; they and the four that waited behind them are skipped, as they should be. `main` on GitHub refuses force pushes and deletion.
+Of the hardening list of 2026-12-05, the scoped R2 tokens, a `deploy` user and the backup alert are left, on the board. The owner tried the live site and the device: everything
+that waited for it on the board works.
+
 ## Scribe's sessions, and their sound if wanted — 2026-12-31 (v0.1.37)
 
 What Scribe hears is now a session, from start to stop on the device, listed by day and time. "Write it down" keeps the text only; "Write it down and record" keeps the sound too, in the
@@ -367,8 +375,7 @@ and their secrets and settings (deploy.sh removes them from production's secrets
 carried over. The `bus` app (`baldosa serve bus`) serves the one Bus admin section and runs the upkeep
 (step 4). Production moved over on 2026-12-19 (step 5, [platform runbook §9](../platform/docs/runbooks/platform.md#9-one-off-one-database-the-adr-0034-cut-over)):
 it runs on `baldosa` alone and backs it up alone; the per-app databases of the old layout are dropped,
-in production and in development. Left: rehearse the first nightly dump of `baldosa` from R2, then delete
-the cut-over dumps in `/var/backups/adr-0034` on the VM.
+in production and in development. The restore from R2 was rehearsed on 2027-01-02, and the cut-over dumps are deleted.
 
 ## Restricted CMS pages and a print layout — 2026-12-19
 

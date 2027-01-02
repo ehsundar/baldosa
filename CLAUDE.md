@@ -106,8 +106,7 @@ Code runs with Remote Control). The same rules hold on each; `hostname` tells yo
   `http://localhost:8000/<app>/`, and sign in with the dev form; `just dev-user <email> <role>` makes a
   person with a role before their first sign-in. In the desktop app, `.claude/launch.json` has the same
   commands for the preview pane ([local development](docs/runbooks/local-development.md)).
-- **Never** connect to the production (`baldosa`) or staging (`baldosa_staging`) database, nor to the VM's
-  old `baldosa_dev` (ADR-0032, retired), never use the owner's `owner` login (it is the owner's own, for
+- **Never** connect to the production (`baldosa`) or staging (`baldosa_staging`) database, never use the owner's `owner` login (it is the owner's own, for
   debugging), never use the `postgres` superuser of the VM or `sudo -u postgres` for development, and never point
   a dev command at `localhost:5432` on the VM (that is production's port; the local container is on 55432).
   Never open 5432 beyond the VPN.
